@@ -56,6 +56,11 @@ RequestExecutionLevel user
 !define MUI_UNICON "${ICON_PATH}"
 
 Var DesktopShortcutState
+; Dedicated Vars for the dialog/checkbox handles: $0-$9 are NSIS scratch
+; registers that can be clobbered by MUI/nsDialogs macros inserted between
+; Create and Leave, so a plain scratch register cannot be trusted to survive.
+Var DesktopShortcutDialog
+Var DesktopShortcutCheckbox
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_PATH}"
@@ -80,18 +85,18 @@ Page custom DesktopShortcutPageCreate DesktopShortcutPageLeave
 
 Function DesktopShortcutPageCreate
     nsDialogs::Create 1018
-    Pop $0
+    Pop $DesktopShortcutDialog
 
     ${NSD_CreateCheckbox} 0 0 100% 12u "デスクトップにショートカットを作成する / Create a desktop shortcut"
-    Pop $1
-    ${NSD_SetState} $1 ${BST_CHECKED}
+    Pop $DesktopShortcutCheckbox
+    ${NSD_SetState} $DesktopShortcutCheckbox ${BST_CHECKED}
     StrCpy $DesktopShortcutState "1"
 
     nsDialogs::Show
 FunctionEnd
 
 Function DesktopShortcutPageLeave
-    ${NSD_GetState} $1 $DesktopShortcutState
+    ${NSD_GetState} $DesktopShortcutCheckbox $DesktopShortcutState
 FunctionEnd
 
 ; ---------------------------------------------------------------------------

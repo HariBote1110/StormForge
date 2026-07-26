@@ -9,7 +9,16 @@ fn main() {
         let version = env!("CARGO_PKG_VERSION");
 
         let mut res = winresource::WindowsResource::new();
-        res.set_icon("../../../build/icon.ico");
+
+        // Resolve from the manifest directory rather than relying on the build
+        // script's working directory: rust/apps/native -> repository root.
+        let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../build/icon.ico");
+        if icon.exists() {
+            res.set_icon(icon.to_str().expect("icon path is not valid UTF-8"));
+        } else {
+            println!("cargo:warning=icon not found at {}, building without an application icon", icon.display());
+        }
+
         res.set("ProductName", "StormForge Native");
         res.set("FileDescription", "StormForge Native");
         res.set("CompanyName", "HariBote1110");
