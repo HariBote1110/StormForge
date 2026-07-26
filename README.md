@@ -49,6 +49,8 @@ GitHubリポジトリの **[Releases](https://github.com/haribote1110/StormForge
 
 > **macOSでの初回起動について**: StormForgeは署名なしアプリのため、初回起動時にGatekeeperにブロックされる場合があります。その場合は **システム設定 > プライバシーとセキュリティ** を開き、「このまま開く」をクリックしてください。
 
+> **Windows（Rustネイティブ版）でのインストールについて**: Rustネイティブ版のWindowsインストーラ（`StormForge-Native-<version>-windows-setup.exe`）も現時点では未署名です。実行するとSmartScreenに「WindowsによってPCが保護されました」と表示される場合がありますが、その場合は **「詳細情報」** をクリックし、続けて表示される **「実行」** ボタンを押してください。インストーラは管理者権限を要求せず、ユーザーごとのフォルダにインストールされます。zip形式のポータブル版も同梱していますので、インストール不要で使いたい場合はそちらをご利用ください。
+
 ## クレジット
 
 このアプリケーションは、[lewinator56氏が開発したオリジナルのWindows版StormLoader](https://github.com/lewinator56/stormloader)に強くインスパイアされています。素晴らしい元祖ツールに感謝します。
