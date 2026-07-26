@@ -1,5 +1,6 @@
 # Progress Index
 
+- [parallel-file-copy-optimisation.md](parallel-file-copy-optimisation.md) — clone_dir_recursiveのツリー走査/コピー分離とrayon並列化、reflink判定の1回化、dst.exists()除去。Windows実機でウォーム比較4.3倍、初回セットアップ合計で約13倍（237秒→18秒）
 - [windows-release-native.md](windows-release-native.md) — Rustネイティブ版をNSISインストーラでWindows配布可能に。per-userインストール・未署名配布・store.json共有への配慮・CI構成の決定記録
 - [platform-path-resolution.md](platform-path-resolution.md) — OS依存パス解決を platform.rs に集約し全プラットフォームをテスト可能に。Windowsのstore.jsonパスとSteam検出の2件のバグを修正
 - [tauri-migration-feasibility.md](tauri-migration-feasibility.md) — 脱Electron（Tauri移行）の実現可能性調査。結論: 実現可能性高、Tauri v2推奨、段階移行を提案

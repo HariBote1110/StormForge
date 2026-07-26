@@ -34,16 +34,18 @@ Windows 11 Pro実機（Stormworks実インストール済み）で初めて動�
 - romが `Program Files (x86)` 配下にあるにもかかわらず、Steamが `BUILTIN\Users` にFullControlを付与しているため管理者権限なしで書き込めることを確認した。これは本ドキュメントのper-userインストーラ方針（`RequestExecutionLevel user`）の裏付けとなる。
 - 実romに対する適用→再適用→復元が全てバイト単位で正しいことを確認した。
 
-**性能の実測値（NTFS、reflink非対応環境）**:
+**性能の実測値（NTFS、reflink非対応環境、`clone_dir_recursive`並列化前）**:
 
-| 工程 | 実測 |
+以下の表は `clone_dir_recursive` の並列化（[parallel-file-copy-optimisation.md](parallel-file-copy-optimisation.md)）を行う**前**の値である。並列化後は初回セットアップ合計が約18秒まで短縮されており、詳細は上記リンク先を参照のこと。
+
+| 工程 | 実測（最適化前） |
 |---|---|
 | バニラrom バックアップ（初回のみ） | 129.1秒 |
 | 初回適用（フルリビルド） | 108.4秒 |
 | 同一構成の再適用（差分） | 0.023秒 |
 | プレイリスト切替（MOD無効化20ファイル） | 0.046秒 |
 
-- **NTFSにはreflink（ブロッククローン）がない**ため `reflink-copy` は通常コピーにフォールバックし、macOSのAPFS clonefileによる約11倍の高速化はWindowsでは得られない。初回セットアップで合計約4分かかるため、UI上で長時間かかることをユーザーに伝える配慮が要る（将来の改善候補）。一方で**マニフェストによる差分適用の恩恵はそのまま効いており**、2回目以降の適用・プレイリスト切替は0.05秒未満で完了する。
+- **NTFSにはreflink（ブロッククローン）がない**ため `reflink-copy` は通常コピーにフォールバックし、macOSのAPFS clonefileによる約11倍の高速化はWindowsでは得られない。一方で**マニフェストによる差分適用の恩恵はそのまま効いており**、2回目以降の適用・プレイリスト切替は0.05秒未満で完了する。初回セットアップの所要時間については、`clone_dir_recursive` の並列化（[parallel-file-copy-optimisation.md](parallel-file-copy-optimisation.md)）により約237秒から約18秒まで短縮され、解消済みである。
 - ReFSやWindows 11のDev Driveではブロッククローンが使えるため、そこにSteamライブラリを置いている場合は高速化しうる（未検証）。
 
 **実機検証で見つかったバグ**（同種の再発防止のため記録）:
