@@ -5,6 +5,10 @@
 // so both versions observe the same data. Long-running rom work always happens on a
 // worker thread with a Slint timer polling for completion, keeping the UI responsive.
 
+// Windows: this is a GUI app — suppress the console window that the default
+// subsystem would otherwise open alongside it.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod callbacks;
 mod i18n;
 mod jobs;
