@@ -22,3 +22,30 @@
 - **ローカル検証環境の制約**: 開発環境はmacOSのため、Windows実機でのインストーラ動作確認はできていない。Homebrewの `makensis` (arm64 bottle, v3.12) はごく単純なスクリプトでも `std::bad_alloc` を投げてクラッシュするバグを踏んだため、ローカルでのコンパイル検証は断念し、`installer.nsi` は目視レビューのみで仕上げている。実際の検証はCI（`windows-latest`）に委ねる方針。
 - **exeリソース埋め込み**: `winresource` クレートで `build/icon.ico`・製品名・会社名・著作権・バージョンをexeに埋め込んでいる。非Windowsではこのビルド依存自体が使われない（`[target.'cfg(windows)'.build-dependencies]`）ため、macOS側のビルドに影響はない。
 - **コンソール抑制**: `apps/native/src/main.rs` 先頭に `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` を追加。デバッグビルドではコンソールを残しログを見られるようにしている。
+
+## 実機検証（2026-07-27）
+
+Windows 11 Pro実機（Stormworks実インストール済み）で初めて動作確認を行った。検証環境: Stormworksは `C:\Program Files (x86)\Steam\steamapps\common\Stormworks`（rom 14,919ファイル・約2.02GB）、Rust 1.97.1 (x86_64-pc-windows-msvc)。
+
+**確認できたこと**:
+- `cargo test` 62件全パス、`cargo build --release` 成功（3分14秒）。
+- exeに `winresource` でアイコン・バージョン情報が正しく埋め込まれ、PE subsystemが2（Windows GUI）でコンソールが出ないことを確認。
+- Steam自動検出が実機のレジストリ値（`HKCU\Software\Valve\Steam` の `SteamPath` は `c:/program files (x86)/steam` のようにスラッシュ区切り・小文字）で正しく動作した。
+- romが `Program Files (x86)` 配下にあるにもかかわらず、Steamが `BUILTIN\Users` にFullControlを付与しているため管理者権限なしで書き込めることを確認した。これは本ドキュメントのper-userインストーラ方針（`RequestExecutionLevel user`）の裏付けとなる。
+- 実romに対する適用→再適用→復元が全てバイト単位で正しいことを確認した。
+
+**性能の実測値（NTFS、reflink非対応環境）**:
+
+| 工程 | 実測 |
+|---|---|
+| バニラrom バックアップ（初回のみ） | 129.1秒 |
+| 初回適用（フルリビルド） | 108.4秒 |
+| 同一構成の再適用（差分） | 0.023秒 |
+| プレイリスト切替（MOD無効化20ファイル） | 0.046秒 |
+
+- **NTFSにはreflink（ブロッククローン）がない**ため `reflink-copy` は通常コピーにフォールバックし、macOSのAPFS clonefileによる約11倍の高速化はWindowsでは得られない。初回セットアップで合計約4分かかるため、UI上で長時間かかることをユーザーに伝える配慮が要る（将来の改善候補）。一方で**マニフェストによる差分適用の恩恵はそのまま効いており**、2回目以降の適用・プレイリスト切替は0.05秒未満で完了する。
+- ReFSやWindows 11のDev Driveではブロッククローンが使えるため、そこにSteamライブラリを置いている場合は高速化しうる（未検証）。
+
+**実機検証で見つかったバグ**（同種の再発防止のため記録）:
+- `steam.rs` のテストがパス区切り `/` 決め打ちの文字列比較をしており、Windows実機でのみ失敗した。CIのテストジョブは `ubuntu-latest` で走るため検出できなかった。**パスの比較は必ず `PathBuf` 同士で行うこと。** 文字列比較は区切り文字・大文字小文字の差異を吸収できない。
+- `installer.nsi` がUTF-8 BOMなしで保存されていたため、makensis 3.12がソースをACP（Shift-JIS）として読み込み、日本語ラベルを不正なバイト列と判定してビルド失敗した。`Unicode true` ディレクティブは生成物の文字コード指定であり、ソースファイルの読み取りエンコーディングには影響しない点に注意。対応としてBOM付きUTF-8で保存し直し、`.gitattributes` に `*.nsi -text` を追加してgitによる改行・エンコーディング変換を防止した。
