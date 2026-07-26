@@ -1,0 +1,5 @@
+# NSIS installer scripts must keep their UTF-8 BOM and LF line endings.
+# makensis reads BOM-less source as the system ACP, which corrupts
+# non-ASCII (Japanese) text on Windows. -text prevents git from doing
+# any newline normalisation that could otherwise disturb the file.
+*.nsi -text

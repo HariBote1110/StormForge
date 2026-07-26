@@ -1,4 +1,8 @@
-; NSIS installer script for StormForge Native (Windows).
+﻿; NSIS installer script for StormForge Native (Windows).
+;
+; This file must keep its UTF-8 BOM: makensis reads source files using the
+; system ACP (not UTF-8) when no BOM is present, which corrupts the Japanese
+; text below. Do not strip the BOM.
 ;
 ; Per-user, no-admin install: RequestExecutionLevel user avoids a UAC prompt
 ; entirely, which combined with an unsigned binary already means one
