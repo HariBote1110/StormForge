@@ -139,12 +139,18 @@ mod tests {
 
     #[test]
     fn builds_expected_game_directory() {
-        let path = stormworks_path_from_library("/Users/test/Library/Application Support/Steam");
-        let expected_suffix = if cfg!(target_os = "macos") {
-            "steamapps/common/Stormworks/Stormworks.app"
-        } else {
-            "steamapps/common/Stormworks"
-        };
-        assert!(path.to_string_lossy().ends_with(expected_suffix));
+        // `stormworks_path_from_library` is a thin delegation to
+        // `platform::stormworks_path_from_library_for`; the per-platform branches
+        // (macOS/Windows/Linux) are already exercised in `platform.rs`'s own tests, so
+        // this test only needs to confirm the delegation itself, comparing `PathBuf`s
+        // rather than OS-specific path-separator string literals (a literal-based
+        // `ends_with` check here previously broke on Windows).
+        let library = "/Users/test/Library/Application Support/Steam";
+        let path = stormworks_path_from_library(library);
+        let expected = crate::platform::stormworks_path_from_library_for(
+            crate::platform::Platform::current(),
+            library,
+        );
+        assert_eq!(path, expected);
     }
 }
