@@ -11,6 +11,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # This repository publishes two release lines: Electron (tags like `v0.3.9`)
+    # and the Rust native app (tags like `native-v0.3.0`). `on: release` has no tag
+    # filter, so gate at the job level — otherwise an Electron release would trigger
+    # this workflow too. `workflow_dispatch` (used for CI verification) always runs.
+    # `build-windows`/`build-macos` depend on `test` via `needs`, so skipping `test`
+    # skips them as well — no need to duplicate the condition on every job.
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'native-') }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

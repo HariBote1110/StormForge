@@ -7,6 +7,11 @@ on:
 jobs:
   build-and-upload:
     runs-on: ${{ matrix.os }}
+    # This repository publishes two release lines: Electron (tags like `v0.3.9`)
+    # and the Rust native app (tags like `native-v0.3.0`). `on: release` has no tag
+    # filter, so gate at the job level — otherwise a native release picks up
+    # Electron artefacts, which is what happened to native-v0.2.0.
+    if: ${{ !startsWith(github.event.release.tag_name, 'native-') }}
     # ↓ ----- このブロックを追加 ----- ↓
     permissions:
       contents: write
