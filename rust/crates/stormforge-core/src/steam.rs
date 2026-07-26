@@ -5,7 +5,7 @@
 //! the pure, testable part — extracting library paths that contain a given Steam AppID
 //! from a `libraryfolders.vdf` file — separate from the path-probing glue.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Stormworks' Steam AppID.
 pub const STORMWORKS_APP_ID: &str = "573090";
@@ -50,26 +50,25 @@ fn extract_first_path_value(block: &str) -> Option<String> {
 /// directory: `<library>/steamapps/common/Stormworks`, with `Stormworks.app` appended
 /// on macOS (the game directory is expected to point at the `.app` bundle there).
 pub fn stormworks_path_from_library(library_path: &str) -> PathBuf {
-    let common = Path::new(library_path).join("steamapps").join("common").join("Stormworks");
-    if cfg!(target_os = "macos") {
-        common.join("Stormworks.app")
-    } else {
-        common
-    }
+    crate::platform::stormworks_path_from_library_for(crate::platform::Platform::current(), library_path)
 }
 
 /// The Steam installation directory for the current platform, if it exists. Mirrors
-/// `getSteamPath()` in the JS: registry query (approximated here by the default install
-/// path) on Windows, `~/Library/Application Support/Steam` on macOS, none elsewhere.
+/// `getSteamPath()` in the JS: on Windows the registry is consulted first (via
+/// [`crate::platform::steam_root_from_registry`]), falling back to the platform's usual
+/// candidate directories (see [`crate::platform::steam_root_candidates_for`]). Returns
+/// the first candidate that actually exists on disk.
 fn get_steam_path() -> Option<PathBuf> {
-    let candidate = if cfg!(target_os = "windows") {
-        PathBuf::from("C:\\Program Files (x86)\\Steam")
-    } else if cfg!(target_os = "macos") {
-        dirs::home_dir()?.join("Library").join("Application Support").join("Steam")
-    } else {
-        return None;
-    };
-    candidate.is_dir().then_some(candidate)
+    let dirs = crate::platform::BaseDirs::from_env();
+    let platform = crate::platform::Platform::current();
+
+    let mut candidates = Vec::new();
+    if let Some(registry_path) = crate::platform::steam_root_from_registry() {
+        candidates.push(registry_path);
+    }
+    candidates.extend(crate::platform::steam_root_candidates_for(platform, &dirs));
+
+    candidates.into_iter().find(|candidate| candidate.is_dir())
 }
 
 /// Detect the Stormworks installation by inspecting Steam's `libraryfolders.vdf`,

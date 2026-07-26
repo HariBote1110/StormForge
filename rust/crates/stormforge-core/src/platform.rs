@@ -55,9 +55,24 @@ impl BaseDirs {
 /// The path to the store.json file used by the *Electron* app, so the Rust native app
 /// can read/write the same file and both versions stay in sync, matching Electron's
 /// `app.getPath('userData')` convention for an app named `stormforge` on each OS.
-pub fn electron_store_path_for(_platform: Platform, _dirs: &BaseDirs) -> Option<PathBuf> {
-    // TODO(Red): not yet implemented.
-    None
+pub fn electron_store_path_for(platform: Platform, dirs: &BaseDirs) -> Option<PathBuf> {
+    match platform {
+        Platform::MacOs => Some(
+            dirs.home
+                .as_ref()?
+                .join("Library")
+                .join("Application Support")
+                .join("stormforge")
+                .join("store.json"),
+        ),
+        Platform::Windows => Some(
+            dirs.roaming_app_data
+                .as_ref()?
+                .join("stormforge")
+                .join("store.json"),
+        ),
+        Platform::Linux => Some(dirs.config.as_ref()?.join("stormforge").join("store.json")),
+    }
 }
 
 /// Resolve the `rom` directory for a given game directory on the given platform.
@@ -66,25 +81,48 @@ pub fn electron_store_path_for(_platform: Platform, _dirs: &BaseDirs) -> Option<
 /// - On macOS, the game directory is expected to be the `Stormworks.app` bundle, so the
 ///   rom lives at `<app>/Contents/Resources/rom`.
 /// - On all other platforms, it is `<game_directory>/rom`.
-pub fn rom_path_for(_platform: Platform, game_directory: &Path) -> PathBuf {
-    // TODO(Red): not yet implemented.
-    game_directory.to_path_buf()
+pub fn rom_path_for(platform: Platform, game_directory: &Path) -> PathBuf {
+    if game_directory.file_name().map(|n| n == "rom").unwrap_or(false) {
+        return game_directory.to_path_buf();
+    }
+
+    match platform {
+        Platform::MacOs => game_directory.join("Contents").join("Resources").join("rom"),
+        Platform::Windows | Platform::Linux => game_directory.join("rom"),
+    }
 }
 
 /// Given a Steam library path and the target platform, build the expected game
 /// directory: `<library>/steamapps/common/Stormworks`, with `Stormworks.app` appended on
 /// macOS (the game directory is expected to point at the `.app` bundle there).
-pub fn stormworks_path_from_library_for(_platform: Platform, library_path: &str) -> PathBuf {
-    // TODO(Red): not yet implemented.
-    Path::new(library_path).join("steamapps").join("common").join("Stormworks")
+pub fn stormworks_path_from_library_for(platform: Platform, library_path: &str) -> PathBuf {
+    let common = Path::new(library_path).join("steamapps").join("common").join("Stormworks");
+    match platform {
+        Platform::MacOs => common.join("Stormworks.app"),
+        Platform::Windows | Platform::Linux => common,
+    }
 }
 
 /// Candidate Steam installation roots for the given platform, in priority order
 /// (excluding any registry-derived value on Windows, which callers should prepend
 /// separately via [`steam_root_from_registry`]).
-pub fn steam_root_candidates_for(_platform: Platform, _dirs: &BaseDirs) -> Vec<PathBuf> {
-    // TODO(Red): not yet implemented.
-    Vec::new()
+pub fn steam_root_candidates_for(platform: Platform, dirs: &BaseDirs) -> Vec<PathBuf> {
+    match platform {
+        Platform::MacOs => dirs
+            .home
+            .as_ref()
+            .map(|home| vec![home.join("Library").join("Application Support").join("Steam")])
+            .unwrap_or_default(),
+        Platform::Windows => vec![
+            PathBuf::from("C:\\Program Files (x86)\\Steam"),
+            PathBuf::from("C:\\Program Files\\Steam"),
+        ],
+        Platform::Linux => dirs
+            .home
+            .as_ref()
+            .map(|home| vec![home.join(".steam").join("steam"), home.join(".local").join("share").join("Steam")])
+            .unwrap_or_default(),
+    }
 }
 
 /// Steam's install path from the Windows registry (`HKCU\Software\Valve\Steam`

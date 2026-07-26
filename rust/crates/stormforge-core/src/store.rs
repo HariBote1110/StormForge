@@ -85,14 +85,16 @@ pub fn write_store(path: &Path, store: &Store) -> std::io::Result<()> {
 /// The path to the store.json file used by the *Electron* app, so the Rust native app
 /// can read/write the same file and both versions stay in sync.
 ///
-/// Electron's `app.getPath('userData')` for an app named `stormforge` resolves (on
-/// macOS) to `~/Library/Application Support/stormforge`; `store.js` then joins
-/// `store.json` onto that. This deliberately targets that exact path rather than a
-/// platform-appropriate Rust convention, since the goal is data-sharing with the
-/// existing Electron install, not idiomatic placement.
+/// Electron's `app.getPath('userData')` for an app named `stormforge` resolves to
+/// `~/Library/Application Support/stormforge` on macOS, `%APPDATA%/stormforge` on
+/// Windows, and `$XDG_CONFIG_HOME/stormforge` (or `~/.config/stormforge`) on Linux;
+/// `store.js` then joins `store.json` onto that. See [`crate::platform`] for the
+/// platform-dispatch logic.
 pub fn electron_store_path() -> Option<PathBuf> {
-    let home = dirs::home_dir()?;
-    Some(home.join("Library/Application Support/stormforge/store.json"))
+    crate::platform::electron_store_path_for(
+        crate::platform::Platform::current(),
+        &crate::platform::BaseDirs::from_env(),
+    )
 }
 
 #[cfg(test)]

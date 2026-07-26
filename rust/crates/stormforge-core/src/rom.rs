@@ -1,6 +1,8 @@
 //! Resolves the game's `rom` directory from a configured game directory.
 //!
-//! Ported from `getRomPath()` in `src/main/modService.js`.
+//! Ported from `getRomPath()` in `src/main/modService.js`. The OS-dependent branching
+//! lives in [`crate::platform`] so it can be tested against every platform regardless
+//! of the host OS.
 
 use std::path::{Path, PathBuf};
 
@@ -12,15 +14,7 @@ use std::path::{Path, PathBuf};
 ///   rom lives at `<app>/Contents/Resources/rom`.
 /// - On all other platforms, it is `<game_directory>/rom`.
 pub fn get_rom_path(game_directory: &Path) -> PathBuf {
-    if game_directory.file_name().map(|n| n == "rom").unwrap_or(false) {
-        return game_directory.to_path_buf();
-    }
-
-    if cfg!(target_os = "macos") {
-        game_directory.join("Contents").join("Resources").join("rom")
-    } else {
-        game_directory.join("rom")
-    }
+    crate::platform::rom_path_for(crate::platform::Platform::current(), game_directory)
 }
 
 #[cfg(test)]
@@ -31,22 +25,5 @@ mod tests {
     fn returns_unchanged_when_already_rom() {
         let path = Path::new("/some/game/rom");
         assert_eq!(get_rom_path(path), path);
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn macos_resolves_inside_app_bundle() {
-        let path = Path::new("/Applications/Stormworks.app");
-        assert_eq!(
-            get_rom_path(path),
-            PathBuf::from("/Applications/Stormworks.app/Contents/Resources/rom")
-        );
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn non_macos_resolves_directly_under_game_directory() {
-        let path = Path::new("/games/Stormworks");
-        assert_eq!(get_rom_path(path), PathBuf::from("/games/Stormworks/rom"));
     }
 }
