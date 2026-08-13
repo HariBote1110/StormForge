@@ -77,6 +77,76 @@ export component IconButton inherits Rectangle {
     }
 }
 
+// A small square icon-glyph button, matching `.playlist-action-btn` / `.delete-mod-btn`
+// in style.css (28x28, no padding — used where several actions sit in one row and full
+// text labels would not fit, e.g. playlist rows).
+export component IconActionButton inherits Rectangle {
+    in property <string> text; // glyph stand-in for the SVG icon
+    in property <string> kind: "default"; // "default" | "danger"
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    border-width: root.kind == "danger" ? 0px : 1px;
+    border-color: Palette.border;
+
+    background: !root.enabled ? Palette.bg-light.transparentize(0.5)
+        : area.pressed ? (root.kind == "danger" ? Palette.danger.darker(15%) : Palette.bg-hover.darker(10%))
+        : area.has-hover ? (root.kind == "danger" ? Palette.danger.brighter(8%) : Palette.bg-hover)
+        : (root.kind == "danger" ? Palette.danger : Palette.bg-light);
+
+    Text {
+        text: root.text;
+        font-size: 14px;
+        color: root.kind == "danger" ? Palette.text-on-primary : Palette.text;
+        opacity: root.enabled ? 1.0 : 0.6;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// The single source of truth for every "h2"-style section heading: the sidebar's
+// "Installed Mods" title and every Card's title use exactly this component, matching
+// the shared `.sidebar h2, .card h2` rule in style.css (same size/weight/underline).
+// `trailing-text` covers the one case where a heading has an inline indicator next to
+// it (the sidebar's "Changes pending" text).
+export component SectionTitle inherits Rectangle {
+    in property <string> title;
+    in property <string> trailing-text: "";
+    in property <color> trailing-color: Palette.primary;
+    height: title-text.preferred-height + 8px;
+
+    HorizontalLayout {
+        title-text := Text {
+            text: root.title;
+            font-size: 18px;
+            font-weight: 700;
+            color: Palette.text;
+            vertical-alignment: top;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.trailing-text != "": Text {
+            text: root.trailing-text;
+            font-size: 14px;
+            color: root.trailing-color;
+            vertical-alignment: top;
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Palette.border;
+    }
+}
+
 // A card container matching `.card`, with an h2-style title with a bottom border.
 export component Card inherits Rectangle {
     in property <string> title;
@@ -89,21 +159,7 @@ export component Card inherits Rectangle {
         padding: 15px;
         spacing: 10px;
 
-        Rectangle {
-            height: title-text.preferred-height + 8px;
-            title-text := Text {
-                text: root.title;
-                font-size: 18px;
-                font-weight: 700;
-                color: Palette.text;
-                vertical-alignment: top;
-            }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Palette.border;
-            }
-        }
+        SectionTitle { title: root.title; }
 
         @children
     }
