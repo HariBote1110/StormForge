@@ -1,0 +1,180 @@
+// One Dark palette + shared components, mirroring the Electron app's style.css so the
+// two front-ends look like the same product. Kept in its own file so main.slint stays
+// focused on layout.
+
+import { LineEdit } from "std-widgets.slint";
+
+export global Palette {
+    out property <color> bg: #282c34;
+    out property <color> bg-light: #3a4049;
+    out property <color> bg-hover: #4b5260;
+    out property <color> text: #abb2bf;
+    out property <color> text-dim: #828a99;
+    out property <color> border: #4f5663;
+    out property <color> primary: #61afef;
+    out property <color> text-on-primary: #282c34;
+    out property <color> input-bg: #21252b;
+    out property <color> danger: #e06c75;
+}
+
+// A button with three visual variants, matching `button`, `button.primary` and
+// `button.danger` in style.css. Slint has no CSS-like cascading styles, so variants are
+// plain enum-ish string properties instead.
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <string> kind: "default"; // "default" | "primary" | "danger"
+    in property <bool> enabled: true;
+    callback clicked();
+
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: Palette.border;
+    height: label.preferred-height + 16px;
+    min-width: label.preferred-width + 30px;
+
+    background: !root.enabled ? Palette.bg-light.transparentize(0.5)
+        : area.pressed ? (root.kind == "primary" ? Palette.primary.darker(15%) : root.kind == "danger" ? Palette.danger.darker(15%) : Palette.bg-hover.darker(10%))
+        : area.has-hover ? (root.kind == "primary" ? Palette.primary.brighter(8%) : root.kind == "danger" ? Palette.danger.brighter(8%) : Palette.bg-hover)
+        : (root.kind == "primary" ? Palette.primary : root.kind == "danger" ? Palette.danger : Palette.bg-light);
+
+    label := Text {
+        text: root.text;
+        font-size: 14px;
+        font-weight: (root.kind == "primary" || root.kind == "danger") ? 700 : 400;
+        color: (root.kind == "primary" || root.kind == "danger") ? Palette.text-on-primary : Palette.text;
+        opacity: root.enabled ? 1.0 : 0.6;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A round icon-only button, matching `.icon-btn` in style.css (used for the settings
+// gear in the title bar).
+export component IconButton inherits Rectangle {
+    in property <string> text; // glyph/emoji stand-in for the SVG icon
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: area.has-hover ? Palette.bg-light : transparent;
+
+    Text {
+        text: root.text;
+        color: Palette.text;
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    area := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// A card container matching `.card`, with an h2-style title with a bottom border.
+export component Card inherits Rectangle {
+    in property <string> title;
+    background: Palette.bg-light;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    VerticalLayout {
+        padding: 15px;
+        spacing: 10px;
+
+        Rectangle {
+            height: title-text.preferred-height + 8px;
+            title-text := Text {
+                text: root.title;
+                font-size: 18px;
+                font-weight: 700;
+                color: Palette.text;
+                vertical-alignment: top;
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Palette.border;
+            }
+        }
+
+        @children
+    }
+}
+
+// Text input styled like the Electron `input[type=text]` (dark input background).
+export component AppLineEdit inherits Rectangle {
+    in property <string> placeholder-text;
+    in property <bool> read-only: false;
+    in-out property <string> text;
+    callback accepted(string);
+
+    background: Palette.input-bg;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: Palette.border;
+    height: inner.preferred-height + 16px;
+
+    inner := LineEdit {
+        x: 8px;
+        width: parent.width - 16px;
+        y: 8px;
+        placeholder-text: root.placeholder-text;
+        read-only: root.read-only;
+        text <=> root.text;
+        accepted(text) => { root.accepted(text); }
+    }
+}
+
+// A rounded checkbox toggle, matching `.switch` / `.slider` in style.css.
+export component AppCheckBox inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.checked ? Palette.primary : Palette.border;
+    opacity: root.enabled ? 1.0 : 0.5;
+
+    knob := Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: (parent.height - self.height) / 2;
+        animate x { duration: 150ms; easing: ease-in-out; }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// Pill-shaped "Loaded" badge, matching `.playlist-badge`.
+export component Badge inherits Rectangle {
+    in property <string> text;
+    background: Palette.primary;
+    border-radius: self.height / 2;
+    height: label.preferred-height + 6px;
+    width: label.preferred-width + 16px;
+
+    label := Text {
+        text: root.text;
+        color: Palette.text-on-primary;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

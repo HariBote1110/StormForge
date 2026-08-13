@@ -29,4 +29,11 @@ pub fn apply_language(window: &MainWindow, tr: &I18n) {
     window.set_l_repair(tr.t("REPAIR_FULL_REBUILD").into());
     window.set_l_launch_game(tr.t("LAUNCH_GAME").into());
     window.set_l_drop_here(tr.t("DROP_HERE").into());
+    window.set_l_controls(tr.t("CONTROLS").into());
+    window.set_l_changes_pending(tr.t("CHANGES_PENDING").into());
+    window.set_l_close(tr.t("CLOSE").into());
+    window.set_l_cancel(tr.t("CANCEL").into());
+    window.set_l_share_desc(tr.t("SHARE_CONFIG_DESC").into());
+    window.set_l_import_desc(tr.t("IMPORT_CONFIG_DESC").into());
+    window.set_l_settings_menu(tr.t("SETTINGS_MENU").into());
 }

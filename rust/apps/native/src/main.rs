@@ -38,6 +38,7 @@ fn main() {
     let initial_store = read_store(&store_path);
     let tr = I18n::new(initial_store.settings.language.as_deref().unwrap_or("en"));
     apply_language(&window, &tr);
+    window.set_app_version(SharedString::from(env!("CARGO_PKG_VERSION")));
     refresh(&window, &store_path);
     window.set_busy(false);
     restore_window_state(&window);
