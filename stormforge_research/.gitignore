@@ -1,0 +1,9 @@
+# Temporary measurement outputs
+tools/
+external/
+*.tmp
+*.log
+
+# Generated artefacts
+target/
+*.bench.json
