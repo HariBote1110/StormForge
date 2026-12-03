@@ -90,16 +90,7 @@ jobs:
   build-macos:
     needs: test
     runs-on: macos-14
-    # Signing secrets are optional: with none set the build stays ad-hoc signed.
-    # With all of them set, the app is Developer ID signed, notarised and stapled.
-    # The "Set up signing" step fails on a partial configuration.
     env:
-      MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
-      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-      MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-      APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
       SIGNING_WORK_DIR: ${{ runner.temp }}/stormforge-signing
     steps:
       - name: Checkout code
@@ -113,8 +104,19 @@ jobs:
         with:
           workspaces: rust
 
+      # Signing secrets are optional: with none set the build stays ad-hoc signed.
+      # With all of them set, the app is Developer ID signed, notarised and stapled.
+      # A partial configuration fails here. Secrets are scoped to this step only so
+      # that cargo build scripts in later steps cannot read them; the setup writes
+      # SIGN_IDENTITY / NOTARY_PROFILE / NOTARY_KEYCHAIN to GITHUB_ENV instead.
       - name: Set up signing
         env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           # Releases must not silently ship ad-hoc builds; manual runs may.
           REQUIRE_SIGNING: ${{ github.event_name == 'release' }}
         run: bash rust/scripts/ci-signing-macos.sh setup "$SIGNING_WORK_DIR"
@@ -123,9 +125,8 @@ jobs:
         run: bash rust/scripts/bundle-macos.sh
 
       - name: Verify signature and notarisation
-        # GITHUB_ENV values are not visible in the env context, so gate on a job-level secret.
-        # Partial configuration already failed in the setup step.
-        if: env.MACOS_CERT_P12_BASE64 != ''
+        # NOTARY_PROFILE comes from GITHUB_ENV, which later steps see in the env context.
+        if: env.NOTARY_PROFILE != ''
         run: bash rust/scripts/verify-macos-release.sh rust/dist/*-macos.zip
 
       - name: Upload release assets
