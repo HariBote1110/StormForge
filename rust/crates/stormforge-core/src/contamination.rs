@@ -4,10 +4,9 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::apply::walk_files;
-use crate::mods::MOD_FOLDERS;
+use crate::mods::mod_file_mapping;
 use crate::store::Mod;
 
 /// Chunk size for streaming content comparison; keeps memory bounded for large files.
@@ -47,36 +46,16 @@ pub fn find_installed_mods(target_root: &Path, mods: &[Mod]) -> io::Result<Conta
 /// True when every `MOD_FOLDERS` file of `mod_entry` exists identically in `target_root`,
 /// and the mod has at least one such file.
 fn mod_is_installed(target_root: &Path, mod_entry: &Mod) -> io::Result<bool> {
-    if !mod_entry.path.is_dir() {
+    let mapping = mod_file_mapping(mod_entry)?;
+    if mapping.is_empty() {
         return Ok(false);
     }
-
-    let mut file_count = 0usize;
-    for dir_entry in fs::read_dir(&mod_entry.path)? {
-        let dir_entry = dir_entry?;
-        if !dir_entry.file_type()?.is_dir() {
-            continue;
-        }
-        let folder_name = dir_entry.file_name().to_string_lossy().to_lowercase();
-        if !MOD_FOLDERS.iter().any(|f| f.to_lowercase() == folder_name) {
-            continue;
-        }
-
-        // Same mapping as apply.rs `build_desired_state`: the destination is the
-        // lowercased folder name followed by the unchanged inner path.
-        let folder_path = dir_entry.path();
-        for (inner_rel, _metadata) in walk_files(&folder_path)? {
-            let inner: PathBuf = inner_rel.split('/').collect();
-            let mod_file = folder_path.join(&inner);
-            let target_file = target_root.join(&folder_name).join(&inner);
-            file_count += 1;
-            if !same_content(&mod_file, &target_file)? {
-                return Ok(false);
-            }
+    for (mod_file, rom_rel) in &mapping {
+        if !same_content(mod_file, &target_root.join(rom_rel))? {
+            return Ok(false);
         }
     }
-
-    Ok(file_count > 0)
+    Ok(true)
 }
 
 /// Size first, then a streamed byte comparison. A missing or non-file target is a

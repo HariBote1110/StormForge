@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
+use crate::apply::walk_files;
 use crate::contamination::find_installed_mods;
 use crate::metadata::{parse_metadata_xml, ModMetadata};
 use crate::store::Mod;
@@ -168,8 +169,50 @@ pub fn backup_rom_checked(rom_path: &Path, backup_path: &Path, mods: &[Mod]) -> 
 /// Returns how many files were deleted. Steam's verify restores modified files but never
 /// deletes extra ones, so this runs before a verification.
 pub fn purge_mod_files(rom_path: &Path, mods: &[Mod]) -> io::Result<usize> {
-    let _ = (rom_path, mods);
-    unimplemented!("purge_mod_files: red phase stub")
+    let mut removed = 0;
+    for mod_entry in mods {
+        for (_mod_file, rom_rel) in mod_file_mapping(mod_entry)? {
+            let target = rom_path.join(rom_rel);
+            match fs::metadata(&target) {
+                Ok(meta) if meta.is_file() => {
+                    fs::remove_file(&target)?;
+                    removed += 1;
+                }
+                Ok(_) => {}
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err),
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// The `MOD_FOLDERS` files of `mod_entry` paired as `(source file, rom-relative path)`.
+/// The rom path keeps the lowercased top-level folder and the inner path unchanged, the
+/// same mapping `apply::build_desired_state` uses. Empty when the mod directory is
+/// missing. Shared by contamination detection and purging so both agree on the mapping.
+pub(crate) fn mod_file_mapping(mod_entry: &Mod) -> io::Result<Vec<(PathBuf, PathBuf)>> {
+    let mut mapping = Vec::new();
+    if !mod_entry.path.is_dir() {
+        return Ok(mapping);
+    }
+    for dir_entry in fs::read_dir(&mod_entry.path)? {
+        let dir_entry = dir_entry?;
+        if !dir_entry.file_type()?.is_dir() {
+            continue;
+        }
+        let folder_name = dir_entry.file_name().to_string_lossy().to_lowercase();
+        if !MOD_FOLDERS.iter().any(|f| f.to_lowercase() == folder_name) {
+            continue;
+        }
+
+        let folder_path = dir_entry.path();
+        for (inner_rel, _metadata) in walk_files(&folder_path)? {
+            let inner: PathBuf = inner_rel.split('/').collect();
+            mapping.push((folder_path.join(&inner), PathBuf::from(&folder_name).join(&inner)));
+        }
+    }
+    Ok(mapping)
 }
 
 /// Restore the rom from the vanilla backup, then install every active mod, returning a

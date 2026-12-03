@@ -71,6 +71,12 @@ fn get_steam_path() -> Option<PathBuf> {
     candidates.into_iter().find(|candidate| candidate.is_dir())
 }
 
+/// Steam's content log: `<steam root>/logs/content_log.txt`. `Some` whenever the Steam
+/// root exists; the log file itself may still be missing, so callers check that.
+pub fn content_log_path() -> Option<PathBuf> {
+    Some(get_steam_path()?.join("logs").join("content_log.txt"))
+}
+
 /// Detect the Stormworks installation by inspecting Steam's `libraryfolders.vdf`,
 /// falling back to the default library when the VDF is absent or has no match. Returns
 /// the game directory in the shape the store expects (the `.app` bundle on macOS).

@@ -48,7 +48,7 @@ pub fn write_backup_info(path: &Path, info: &BackupInfo) -> io::Result<()> {
 pub fn stale_backup_message(recorded: Option<&str>, installed: Option<&str>) -> Option<String> {
     match (recorded, installed) {
         (Some(recorded), Some(installed)) if recorded != installed => Some(format!(
-            "Stormworks was updated since the vanilla backup was taken (build {recorded} -> {installed}). Use \"Verify Game Files (Steam)\", then \"Update Vanilla ROM Backup\", and Apply again."
+            "Stormworks was updated since the vanilla backup was taken (build {recorded} -> {installed}). Use \"Update Vanilla ROM Backup\" and choose to verify in Steam."
         )),
         _ => None,
     }

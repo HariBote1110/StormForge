@@ -9,6 +9,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use thiserror::Error;
@@ -55,7 +56,34 @@ pub enum WaitError {
 
 /// Classify one line of the content log for the given app ID.
 pub fn parse_line(line: &str, app_id: &str) -> Option<ValidationEvent> {
-    unimplemented!("parse_line: red phase stub ({line:?}, {app_id})")
+    if line.contains(&format!("Start validating appID {app_id} ")) {
+        return Some(ValidationEvent::Started);
+    }
+
+    if line.contains("Validation: full scan in") {
+        let (_, after_found) = line.split_once(" found ")?;
+        // Keep up to and including the `)` that closes the size in parentheses.
+        let end = after_found.find(')')?;
+        return Some(ValidationEvent::MismatchSummary(after_found[..=end].to_string()));
+    }
+
+    let marker = format!("AppID {app_id} scheduler finished : removed from schedule (result ");
+    let start = line.find(&marker)? + marker.len();
+    let result = line[start..].split(',').next()?.trim();
+    (!result.is_empty()).then(|| ValidationEvent::Finished { result: result.to_string() })
+}
+
+/// Read the bytes in `[from, to)` of `path`. A file that has disappeared counts as empty.
+fn read_range(path: &Path, from: u64, to: u64) -> io::Result<Vec<u8>> {
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err),
+    };
+    file.seek(SeekFrom::Start(from))?;
+    let mut buf = Vec::new();
+    file.take(to - from).read_to_end(&mut buf)?;
+    Ok(buf)
 }
 
 /// Poll `log_path` from `start_offset` until the verification for `app_id` finishes.
@@ -72,8 +100,55 @@ pub fn wait_for_validation(
     total_timeout: Duration,
     poll: Duration,
 ) -> Result<ValidationOutcome, WaitError> {
-    let _ = (log_path, start_offset, app_id, start_timeout, total_timeout, poll);
-    unimplemented!("wait_for_validation: red phase stub")
+    let began = Instant::now();
+    let mut position = start_offset;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut started = false;
+    let mut summary: Option<String> = None;
+
+    loop {
+        let len = match fs::metadata(log_path) {
+            Ok(meta) => Some(meta.len()),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => None,
+            Err(err) => return Err(err.into()),
+        };
+
+        if let Some(len) = len {
+            if len < position {
+                // The log was rotated: read the new file from its beginning.
+                position = 0;
+                pending.clear();
+            }
+            if len > position {
+                let chunk = read_range(log_path, position, len)?;
+                position += chunk.len() as u64;
+                pending.extend_from_slice(&chunk);
+
+                // Only complete lines are classified; a partial tail waits in `pending`.
+                while let Some(newline) = pending.iter().position(|&b| b == b'\n') {
+                    let line_bytes: Vec<u8> = pending.drain(..=newline).collect();
+                    let line = String::from_utf8_lossy(&line_bytes);
+                    match parse_line(line.trim_end(), app_id) {
+                        Some(ValidationEvent::Started) if !started => started = true,
+                        Some(ValidationEvent::MismatchSummary(text)) if started => summary = Some(text),
+                        Some(ValidationEvent::Finished { result }) if started => {
+                            return Ok(ValidationOutcome { result, summary });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        let elapsed = began.elapsed();
+        if !started && elapsed >= start_timeout {
+            return Err(WaitError::NotStarted);
+        }
+        if elapsed >= total_timeout {
+            return Err(WaitError::TimedOut);
+        }
+        thread::sleep(poll);
+    }
 }
 
 #[cfg(test)]
