@@ -70,7 +70,9 @@ pub fn run_worker(
                             window.set_pending(false);
                         }
                     }
-                    Err(err) => window.set_status_text(SharedString::from(format!("Failed: {err}"))),
+                    Err(err) => window.set_status_text(SharedString::from(
+                        crate::i18n::I18n::for_store(&store_path).f("FAILED_PREFIX", &[&err]),
+                    )),
                 }
                 refresh(&window, &store_path);
             }

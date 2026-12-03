@@ -67,6 +67,7 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("VERIFY_STEAM_RESULT", "ゲームファイルの確認中に Steam が「{0}」を報告しました。"),
             ("VERIFY_ROM_NOT_VANILLA", "確認後も ROM に MOD のファイルが残っています：{0}。"),
             ("VERIFY_DONE", "完了"),
+            ("FAILED_PREFIX", "失敗しました：{0}"),
             ("VERIFY_SUCCESS", "ゲームファイルを確認（{0}）し、バニラROMをバックアップして MOD を再適用しました。{1}"),
             (
                 "MODS_REMOVED_HINT",
@@ -114,6 +115,7 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("VERIFY_STEAM_RESULT", "Steam reported \"{0}\" while verifying the game files."),
             ("VERIFY_ROM_NOT_VANILLA", "The ROM still contains files from mods after verification: {0}."),
             ("VERIFY_DONE", "done"),
+            ("FAILED_PREFIX", "Failed: {0}"),
             ("VERIFY_SUCCESS", "Verified ({0}), backed up the vanilla ROM, and re-applied mods. {1}"),
             (
                 "MODS_REMOVED_HINT",
