@@ -43,17 +43,6 @@ pub fn write_backup_info(path: &Path, info: &BackupInfo) -> io::Result<()> {
     std::fs::rename(&tmp_path, path)
 }
 
-/// A warning when the recorded and installed build IDs are both known and differ.
-/// `None` when they match or when either side is unknown.
-pub fn stale_backup_message(recorded: Option<&str>, installed: Option<&str>) -> Option<String> {
-    match (recorded, installed) {
-        (Some(recorded), Some(installed)) if recorded != installed => Some(format!(
-            "Stormworks was updated since the vanilla backup was taken (build {recorded} -> {installed}). Use \"Update Vanilla ROM Backup\" and choose to verify in Steam."
-        )),
-        _ => None,
-    }
-}
-
 /// The recorded and installed build IDs, when both are known and differ.
 /// `None` when they match or when either side is unknown.
 pub fn stale_build_ids(recorded: Option<&str>, installed: Option<&str>) -> Option<(String, String)> {
@@ -121,24 +110,5 @@ mod tests {
         let backup = crate::mods::default_vanilla_backup_dir().unwrap();
         assert_eq!(info.parent(), backup.parent());
         assert!(!info.starts_with(&backup));
-    }
-
-    #[test]
-    fn stale_message_same_build_is_none() {
-        assert_eq!(stale_backup_message(Some("100"), Some("100")), None);
-    }
-
-    #[test]
-    fn stale_message_different_build_names_both() {
-        let msg = stale_backup_message(Some("100"), Some("200")).unwrap();
-        assert!(msg.contains("100"), "{msg}");
-        assert!(msg.contains("200"), "{msg}");
-    }
-
-    #[test]
-    fn stale_message_unknown_side_is_none() {
-        assert_eq!(stale_backup_message(None, Some("200")), None);
-        assert_eq!(stale_backup_message(Some("100"), None), None);
-        assert_eq!(stale_backup_message(None, None), None);
     }
 }

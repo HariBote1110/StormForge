@@ -17,6 +17,7 @@ use crate::MainWindow;
 
 /// The plain backup (no Steam verification): back up the rom as it is, if it is vanilla.
 fn backup_only_job(store_path: &Path) -> Result<String, String> {
+    let tr = I18n::for_store(store_path);
     let (store, rom_path, backup_path, manifest_path) = rom_context(store_path)?;
     if !rom_path.is_dir() {
         return Err(format!("ROM directory not found: {}", rom_path.display()));
@@ -24,9 +25,9 @@ fn backup_only_job(store_path: &Path) -> Result<String, String> {
     match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
         Ok(()) => {}
         Err(ModError::RomNotVanilla(names)) => {
-            return Err(format!(
-                "Backup refused: the ROM still contains files from mods: {}. Deactivate all mods and Apply, or use \"Update Vanilla ROM Backup\" and choose to verify in Steam.",
-                names.join(", ")
+            return Err(tr.f(
+                "BACKUP_REFUSED",
+                &[&names.join(", "), &tr.t("APPLY_CHANGES"), &tr.t("UPDATE_VANILLA_ROM")],
             ));
         }
         Err(e) => return Err(e.to_string()),
@@ -34,7 +35,7 @@ fn backup_only_job(store_path: &Path) -> Result<String, String> {
     record_backup_info(store.game_directory.as_deref());
     // The backup changed, so every manifest assumption is stale.
     invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
-    Ok("Vanilla ROM backup updated.".to_string())
+    Ok(tr.t("BACKUP_UPDATED"))
 }
 
 pub fn register(window: &MainWindow, store_path: &Path) {
@@ -58,6 +59,7 @@ pub fn register(window: &MainWindow, store_path: &Path) {
             let Some(window) = window_weak.upgrade() else { return };
             let job_store_path = store_path.clone();
             run_worker(&window, store_path.clone(), "Detecting Stormworks installation...", false, move || {
+                let tr = I18n::for_store(&job_store_path);
                 let detected = detect_game_path().ok_or("Could not detect Stormworks installation.")?;
                 let mut store = read_store(&job_store_path);
                 store.game_directory = Some(detected.clone());
@@ -78,10 +80,7 @@ pub fn register(window: &MainWindow, store_path: &Path) {
                         }
                         // Detection itself succeeded; only the backup is skipped.
                         Err(ModError::RomNotVanilla(names)) => {
-                            message = format!(
-                                "{message} (backup skipped: the ROM contains files from mods: {})",
-                                names.join(", ")
-                            );
+                            message = tr.f("AUTO_DETECT_BACKUP_SKIPPED", &[&message, &names.join(", ")]);
                         }
                         Err(e) => return Err(e.to_string()),
                     }
@@ -104,11 +103,11 @@ pub fn register(window: &MainWindow, store_path: &Path) {
 
             let job_store_path = store_path.clone();
             if verify_first {
-                run_worker(&window, store_path.clone(), "Verifying game files in Steam...", true, move || {
+                run_worker(&window, store_path.clone(), &tr.t("BACKUP_BUSY_VERIFY"), true, move || {
                     verify_and_backup_job(&job_store_path)
                 });
             } else {
-                run_worker(&window, store_path.clone(), "Backing up vanilla ROM...", false, move || {
+                run_worker(&window, store_path.clone(), &tr.t("BACKUP_BUSY_PLAIN"), false, move || {
                     backup_only_job(&job_store_path)
                 });
             }

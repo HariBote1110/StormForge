@@ -16,6 +16,7 @@ use stormforge_core::steam::{content_log_path, installed_build_id, STORMWORKS_AP
 use stormforge_core::steam_log::{wait_for_validation, WaitError};
 use stormforge_core::store::{read_store, write_store, Mod, Store};
 
+use crate::i18n::I18n;
 use crate::platform::validate_game_files;
 use crate::worker::format_stats;
 
@@ -24,9 +25,6 @@ const VERIFY_START_TIMEOUT: Duration = Duration::from_secs(90);
 /// Upper bound for a whole verification run, so a stuck run cannot hold the busy state.
 const VERIFY_TOTAL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 const VERIFY_POLL: Duration = Duration::from_millis(500);
-/// Appended to every failure after the mods have been purged from the game.
-const MODS_REMOVED_HINT: &str =
-    "Your mods were removed from the game for the verification — use \"Repair (full rebuild)\" to re-apply them.";
 
 /// Remember the Steam build the vanilla backup was taken from, so a later game update
 /// can be detected. Best-effort: a failure here must never fail the backup itself.
@@ -71,25 +69,29 @@ pub fn apply_job(store_path: &Path) -> Result<String, String> {
 /// extra files, hence the purge), the now-vanilla rom is backed up, and the active mods are
 /// re-applied.
 pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
+    let tr = I18n::for_store(store_path);
     let (store, rom_path, backup_path, manifest_path) = rom_context(store_path)?;
     if !rom_path.is_dir() {
-        return Err(format!("ROM directory not found: {}", rom_path.display()));
+        return Err(tr.f("VERIFY_ROM_NOT_FOUND", &[&rom_path.display().to_string()]));
     }
     // Checked before anything is purged: without the log there is no way to tell when
     // Steam has finished, and the rom would be left without its mods.
-    let log_path = content_log_path().filter(|p| p.is_file()).ok_or_else(|| {
-        "Could not find Steam's content log; cannot follow the verification. Verify the game files in Steam manually, then choose \"No\" to back up directly."
-            .to_string()
-    })?;
+    let log_path = content_log_path().filter(|p| p.is_file()).ok_or_else(|| tr.t("VERIFY_NO_CONTENT_LOG"))?;
 
     let purge_set = mods_for_purge(&mods_dir(store_path), &store.mods).map_err(|e| e.to_string())?;
-    purge_mod_files(&rom_path, &purge_set).map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))?;
+    purge_mod_files(&rom_path, &purge_set).map_err(|e| with_removed_hint(&tr, &e.to_string()))?;
     verify_and_restore(store_path, &store, &purge_set, &rom_path, &backup_path, &manifest_path, &log_path)
-        .map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))
+        .map_err(|e| with_removed_hint(&tr, &e))
+}
+
+/// Appends the "mods were removed from the game, repair to re-apply them" hint to a failure
+/// that happened after the purge.
+fn with_removed_hint(tr: &I18n, message: &str) -> String {
+    format!("{message} {}", tr.f("MODS_REMOVED_HINT", &[&tr.t("REPAIR_FULL_REBUILD")]))
 }
 
 /// Everything after the purge. Its errors all leave the mods removed from the game, so the
-/// caller appends `MODS_REMOVED_HINT` to them once.
+/// caller appends the removed-mods hint to them once.
 fn verify_and_restore(
     store_path: &Path,
     store: &Store,
@@ -99,6 +101,7 @@ fn verify_and_restore(
     manifest_path: &Path,
     log_path: &Path,
 ) -> Result<String, String> {
+    let tr = I18n::for_store(store_path);
     invalidate_manifest(manifest_path).map_err(|e| e.to_string())?;
 
     let offset = fs::metadata(log_path).map(|m| m.len()).unwrap_or(0);
@@ -112,24 +115,18 @@ fn verify_and_restore(
         VERIFY_POLL,
     )
     .map_err(|e| match e {
-        WaitError::NotStarted => {
-            "Steam did not start verifying the game files. Make sure Steam is running and the game is closed, then try again."
-                .to_string()
-        }
-        WaitError::TimedOut => "Timed out waiting for Steam to finish verifying the game files.".to_string(),
+        WaitError::NotStarted => tr.t("VERIFY_NOT_STARTED"),
+        WaitError::TimedOut => tr.t("VERIFY_TIMED_OUT"),
         WaitError::Io(e) => e.to_string(),
     })?;
     if !outcome.succeeded() {
-        return Err(format!("Steam reported \"{}\" while verifying the game files.", outcome.result));
+        return Err(tr.f("VERIFY_STEAM_RESULT", &[&outcome.result]));
     }
 
     match backup_rom_checked(rom_path, backup_path, purge_set) {
         Ok(()) => {}
         Err(ModError::RomNotVanilla(names)) => {
-            return Err(format!(
-                "The ROM still contains files from mods after verification: {}.",
-                names.join(", ")
-            ));
+            return Err(tr.f("VERIFY_ROM_NOT_VANILLA", &[&names.join(", ")]));
         }
         Err(e) => return Err(e.to_string()),
     }
@@ -138,8 +135,8 @@ fn verify_and_restore(
     invalidate_manifest(manifest_path).map_err(|e| e.to_string())?;
 
     let applied = apply_job(store_path)?;
-    let verified = outcome.summary.unwrap_or_else(|| "done".to_string());
-    Ok(format!("Verified ({verified}), backed up the vanilla ROM, and re-applied mods. {applied}"))
+    let verified = outcome.summary.unwrap_or_else(|| tr.t("VERIFY_DONE"));
+    Ok(tr.f("VERIFY_SUCCESS", &[&verified, &applied]))
 }
 
 /// The mods folder that sits next to store.json.

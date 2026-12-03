@@ -25,7 +25,7 @@ use slint::{ComponentHandle, SharedString};
 use i18n::I18n;
 use labels::apply_language;
 use model::refresh;
-use stormforge_core::backup_info::{default_backup_info_path, read_backup_info, stale_backup_message};
+use stormforge_core::backup_info::{default_backup_info_path, read_backup_info, stale_build_ids};
 use stormforge_core::contamination::find_installed_mods;
 use stormforge_core::mods::default_vanilla_backup_dir;
 use stormforge_core::rom::get_rom_path;
@@ -38,23 +38,20 @@ slint::include_modules!();
 
 /// Startup warning about the vanilla backup: mod contamination and/or a Stormworks update
 /// since the backup was taken. Both messages are joined with a space when both apply.
-fn backup_startup_warning(backup_path: &Path, game_dir: &Path, mods: &[Mod]) -> Option<String> {
+fn backup_startup_warning(backup_path: &Path, game_dir: &Path, mods: &[Mod], tr: &I18n) -> Option<String> {
+    let update_label = tr.t("UPDATE_VANILLA_ROM");
     // Errors from the contamination scan are ignored: a warning is best-effort.
     let contamination = find_installed_mods(backup_path, mods)
         .ok()
         .filter(|report| !report.is_clean())
-        .map(|report| {
-            format!(
-                "Warning: the vanilla ROM backup contains files from mods: {}. Disabling those mods will not remove them. Use \"Update Vanilla ROM Backup\" and choose to verify in Steam.",
-                report.installed_mods.join(", ")
-            )
-        });
+        .map(|report| tr.f("STARTUP_CONTAMINATION", &[&report.installed_mods.join(", "), &update_label]));
 
     let recorded = default_backup_info_path()
         .and_then(|path| read_backup_info(&path))
         .and_then(|info| info.build_id);
     let installed = installed_build_id(game_dir);
-    let stale = stale_backup_message(recorded.as_deref(), installed.as_deref());
+    let stale = stale_build_ids(recorded.as_deref(), installed.as_deref())
+        .map(|(recorded, installed)| tr.f("STARTUP_STALE_BUILD", &[&recorded, &installed, &update_label]));
 
     let messages: Vec<String> = contamination.into_iter().chain(stale).collect();
     (!messages.is_empty()).then(|| messages.join(" "))
@@ -101,9 +98,7 @@ fn main() {
             if backup_path.is_dir() {
                 let mods = initial_store.mods.clone();
                 let game_dir = dir.clone();
-                run_background_check(&window, move || {
-                    backup_startup_warning(&backup_path, &game_dir, &mods)
-                });
+                run_background_check(&window, move || backup_startup_warning(&backup_path, &game_dir, &mods, &tr));
             }
         }
     }
