@@ -54,9 +54,36 @@ pub fn stale_backup_message(recorded: Option<&str>, installed: Option<&str>) -> 
     }
 }
 
+/// The recorded and installed build IDs, when both are known and differ.
+/// `None` when they match or when either side is unknown.
+pub fn stale_build_ids(recorded: Option<&str>, installed: Option<&str>) -> Option<(String, String)> {
+    let _ = (recorded, installed);
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_build_ids_same_build_is_none() {
+        assert_eq!(stale_build_ids(Some("100"), Some("100")), None);
+    }
+
+    #[test]
+    fn stale_build_ids_different_builds_returns_both() {
+        assert_eq!(
+            stale_build_ids(Some("100"), Some("200")),
+            Some(("100".to_string(), "200".to_string()))
+        );
+    }
+
+    #[test]
+    fn stale_build_ids_unknown_side_is_none() {
+        assert_eq!(stale_build_ids(None, Some("200")), None);
+        assert_eq!(stale_build_ids(Some("100"), None), None);
+        assert_eq!(stale_build_ids(None, None), None);
+    }
 
     #[test]
     fn write_then_read_round_trip() {

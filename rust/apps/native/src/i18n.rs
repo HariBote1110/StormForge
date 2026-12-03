@@ -72,4 +72,46 @@ impl I18n {
             .cloned()
             .unwrap_or_else(|| key.to_string())
     }
+
+    /// Look up `key` and substitute `{0}`, `{1}`, ... with `args`.
+    pub fn f(&self, key: &str, args: &[&str]) -> String {
+        let _ = (key, args);
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_template(template: &str) -> I18n {
+        let mut map = HashMap::new();
+        map.insert("K".to_string(), template.to_string());
+        I18n { lang: "en".to_string(), map, fallback: HashMap::new() }
+    }
+
+    #[test]
+    fn f_substitutes_arguments_by_index() {
+        assert_eq!(with_template("{1} before {0}").f("K", &["a", "b"]), "b before a");
+    }
+
+    #[test]
+    fn f_replaces_every_occurrence_of_a_placeholder() {
+        assert_eq!(with_template("{0}-{0}").f("K", &["x"]), "x-x");
+    }
+
+    #[test]
+    fn f_leaves_a_placeholder_without_argument_as_is() {
+        assert_eq!(with_template("{0} {2}").f("K", &["x"]), "x {2}");
+    }
+
+    #[test]
+    fn f_does_not_substitute_inside_an_argument() {
+        assert_eq!(with_template("{0}|{1}").f("K", &["{1}", "y"]), "{1}|y");
+    }
+
+    #[test]
+    fn f_returns_the_key_when_missing() {
+        assert_eq!(with_template("x").f("MISSING", &["a"]), "MISSING");
+    }
 }
