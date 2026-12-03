@@ -24,6 +24,8 @@ pub enum ModError {
     BackupMissing(PathBuf),
     #[error("game directory is not set")]
     GameDirectoryNotSet,
+    #[error("rom still contains files from mods: {}", .0.join(", "))]
+    RomNotVanilla(Vec<String>),
 }
 
 /// The default location for the vanilla ROM backup used by the Rust native app.
@@ -146,6 +148,15 @@ pub fn backup_rom(rom_path: &Path, backup_path: &Path) -> Result<(), ModError> {
     fs::create_dir_all(backup_path)?;
     copy_dir_recursive(rom_path, backup_path)?;
     Ok(())
+}
+
+/// Back up `rom_path` to `backup_path`, but only when the rom is vanilla: refuses with
+/// `RomNotVanilla` when any of `mods` is still installed in it. A refused call leaves
+/// `backup_path` untouched.
+///
+/// Red-phase stub: does not check for contamination yet.
+pub fn backup_rom_checked(rom_path: &Path, backup_path: &Path, _mods: &[Mod]) -> Result<(), ModError> {
+    backup_rom(rom_path, backup_path)
 }
 
 /// Restore the rom from the vanilla backup, then install every active mod, returning a
@@ -367,6 +378,59 @@ mod tests {
 
         let backup_path = tmp.path().join("backup");
         backup_rom(&rom_path, &backup_path).unwrap();
+
+        assert!(backup_path.join("data").join("vanilla.xml").exists());
+    }
+
+    #[test]
+    fn backup_rom_checked_refuses_contaminated_rom_and_keeps_existing_backup() {
+        let tmp = tempfile::tempdir().unwrap();
+
+        // The rom still has a mod-added file.
+        let mod_dir = tmp.path().join("mods").join("Dirty");
+        write_file(&mod_dir.join("Data").join("added.xml"), "<added/>");
+        let rom_path = tmp.path().join("rom");
+        write_file(&rom_path.join("data").join("added.xml"), "<added/>");
+
+        // An existing backup with known contents must survive a refused backup.
+        let backup_path = tmp.path().join("backup");
+        write_file(&backup_path.join("data").join("old.xml"), "<old/>");
+
+        let mod_entry = Mod {
+            name: "Dirty".to_string(),
+            path: mod_dir,
+            author: "A".into(),
+            version: "1".into(),
+            active: false,
+        };
+
+        let result = backup_rom_checked(&rom_path, &backup_path, std::slice::from_ref(&mod_entry));
+        match result {
+            Err(ModError::RomNotVanilla(names)) => assert_eq!(names, vec!["Dirty".to_string()]),
+            other => panic!("expected RomNotVanilla, got {other:?}"),
+        }
+        assert!(backup_path.join("data").join("old.xml").exists());
+        assert!(!backup_path.join("data").join("added.xml").exists());
+    }
+
+    #[test]
+    fn backup_rom_checked_writes_backup_on_clean_rom() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rom_path = tmp.path().join("rom");
+        write_file(&rom_path.join("data").join("vanilla.xml"), "<vanilla/>");
+
+        let mod_dir = tmp.path().join("mods").join("Other");
+        write_file(&mod_dir.join("Data").join("other.xml"), "<other/>");
+
+        let backup_path = tmp.path().join("backup");
+        backup_rom_checked(&rom_path, &backup_path, &[Mod {
+            name: "Other".to_string(),
+            path: mod_dir,
+            author: "A".into(),
+            version: "1".into(),
+            active: false,
+        }])
+        .unwrap();
 
         assert!(backup_path.join("data").join("vanilla.xml").exists());
     }

@@ -4,6 +4,7 @@
 //! it can be shared by multiple native frontends (Slint now, Tauri later).
 
 pub mod apply;
+pub mod contamination;
 pub mod fsops;
 pub mod manifest;
 pub mod metadata;
