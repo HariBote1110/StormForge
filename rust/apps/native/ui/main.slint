@@ -209,7 +209,7 @@ export component MainWindow inherits Window {
                             clicked => { root.launch-game(); }
                         }
                         IconButton {
-                            text: "⚙";
+                            icon: @image-url("icons/gear.svg");
                             clicked => { root.settings-modal-open = true; }
                         }
                     }
@@ -294,10 +294,10 @@ export component MainWindow inherits Window {
 
                                         Text { text: item.name; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                                         if item.loaded: Badge { text: root.l-loaded; }
-                                        IconActionButton { text: "▶"; enabled: !root.busy; clicked => { root.load-playlist(item.name); } }
-                                        IconActionButton { text: "💾"; enabled: !root.busy; clicked => { root.overwrite-playlist(item.name); } }
-                                        IconActionButton { text: "✎"; enabled: !root.busy && root.playlist-name-input != ""; clicked => { root.rename-playlist(item.name, root.playlist-name-input); } }
-                                        IconActionButton { text: "🗑"; kind: "danger"; enabled: !root.busy; clicked => { root.delete-playlist(item.name); } }
+                                        IconActionButton { icon: @image-url("icons/play.svg"); enabled: !root.busy; clicked => { root.load-playlist(item.name); } }
+                                        IconActionButton { icon: @image-url("icons/save.svg"); enabled: !root.busy; clicked => { root.overwrite-playlist(item.name); } }
+                                        IconActionButton { icon: @image-url("icons/edit.svg"); enabled: !root.busy && root.playlist-name-input != ""; clicked => { root.rename-playlist(item.name, root.playlist-name-input); } }
+                                        IconActionButton { icon: @image-url("icons/trash.svg"); kind: "danger"; enabled: !root.busy; clicked => { root.delete-playlist(item.name); } }
                                     }
                                 }
                             }

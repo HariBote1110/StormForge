@@ -2,8 +2,6 @@
 // two front-ends look like the same product. Kept in its own file so main.slint stays
 // focused on layout.
 
-import { LineEdit } from "std-widgets.slint";
-
 export global Palette {
     out property <color> bg: #282c34;
     out property <color> bg-light: #3a4049;
@@ -56,7 +54,7 @@ export component AppButton inherits Rectangle {
 // A round icon-only button, matching `.icon-btn` in style.css (used for the settings
 // gear in the title bar).
 export component IconButton inherits Rectangle {
-    in property <string> text; // glyph/emoji stand-in for the SVG icon
+    in property <image> icon;
     callback clicked();
 
     width: 32px;
@@ -64,12 +62,13 @@ export component IconButton inherits Rectangle {
     border-radius: 16px;
     background: area.has-hover ? Palette.bg-light : transparent;
 
-    Text {
-        text: root.text;
-        color: Palette.text;
-        font-size: 16px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    Image {
+        source: root.icon;
+        colorize: Palette.text;
+        width: 18px;
+        height: 18px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
     }
 
     area := TouchArea {
@@ -81,7 +80,7 @@ export component IconButton inherits Rectangle {
 // in style.css (28x28, no padding — used where several actions sit in one row and full
 // text labels would not fit, e.g. playlist rows).
 export component IconActionButton inherits Rectangle {
-    in property <string> text; // glyph stand-in for the SVG icon
+    in property <image> icon;
     in property <string> kind: "default"; // "default" | "danger"
     in property <bool> enabled: true;
     callback clicked();
@@ -97,13 +96,14 @@ export component IconActionButton inherits Rectangle {
         : area.has-hover ? (root.kind == "danger" ? Palette.danger.brighter(8%) : Palette.bg-hover)
         : (root.kind == "danger" ? Palette.danger : Palette.bg-light);
 
-    Text {
-        text: root.text;
-        font-size: 14px;
-        color: root.kind == "danger" ? Palette.text-on-primary : Palette.text;
+    Image {
+        source: root.icon;
+        colorize: root.kind == "danger" ? Palette.text-on-primary : Palette.text;
         opacity: root.enabled ? 1.0 : 0.6;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+        width: 16px;
+        height: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
     }
 
     area := TouchArea {
@@ -166,6 +166,8 @@ export component Card inherits Rectangle {
 }
 
 // Text input styled like the Electron `input[type=text]` (dark input background).
+// Built from a raw TextInput inside this one frame: nesting std-widgets' LineEdit drew a
+// second, taller frame that overflowed the box. Public API is unchanged.
 export component AppLineEdit inherits Rectangle {
     in property <string> placeholder-text;
     in property <bool> read-only: false;
@@ -175,17 +177,34 @@ export component AppLineEdit inherits Rectangle {
     background: Palette.input-bg;
     border-radius: 5px;
     border-width: 1px;
-    border-color: Palette.border;
-    height: inner.preferred-height + 16px;
+    border-color: input.has-focus ? Palette.primary : Palette.border;
+    height: 34px;
 
-    inner := LineEdit {
+    placeholder := Text {
         x: 8px;
         width: parent.width - 16px;
-        y: 8px;
-        placeholder-text: root.placeholder-text;
-        read-only: root.read-only;
+        height: parent.height;
+        text: root.placeholder-text;
+        color: Palette.text-dim;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+        visible: root.text == "";
+    }
+
+    input := TextInput {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
         text <=> root.text;
-        accepted(text) => { root.accepted(text); }
+        font-size: 14px;
+        color: Palette.text;
+        vertical-alignment: center;
+        single-line: true;
+        read-only: root.read-only;
+        selection-background-color: Palette.primary;
+        selection-foreground-color: Palette.text-on-primary;
+        accepted => { root.accepted(self.text); }
     }
 }
 
