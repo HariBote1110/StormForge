@@ -3,7 +3,7 @@ use std::path::Path;
 use slint::ComponentHandle;
 
 use stormforge_core::manifest::{default_manifest_path, invalidate_manifest};
-use stormforge_core::mods::{backup_rom, default_vanilla_backup_dir};
+use stormforge_core::mods::{backup_rom_checked, default_vanilla_backup_dir, ModError};
 use stormforge_core::rom::get_rom_path;
 use stormforge_core::steam::detect_game_path;
 use stormforge_core::store::{read_store, write_store};
@@ -41,15 +41,28 @@ pub fn register(window: &MainWindow, store_path: &Path) {
                 write_store(&job_store_path, &store).map_err(|e| e.to_string())?;
 
                 let rom_path = get_rom_path(&detected);
+                let mut message = format!("Detected: {}", detected.display());
                 if rom_path.is_dir() {
                     let backup_path =
                         default_vanilla_backup_dir().ok_or("Could not resolve backup directory.")?;
-                    backup_rom(&rom_path, &backup_path).map_err(|e| e.to_string())?;
-                    // The backup changed, so every manifest assumption is stale.
-                    let manifest_path = default_manifest_path().ok_or("Could not resolve manifest path.")?;
-                    invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
+                    match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
+                        Ok(()) => {
+                            // The backup changed, so every manifest assumption is stale.
+                            let manifest_path =
+                                default_manifest_path().ok_or("Could not resolve manifest path.")?;
+                            invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
+                        }
+                        // Detection itself succeeded; only the backup is skipped.
+                        Err(ModError::RomNotVanilla(names)) => {
+                            message = format!(
+                                "{message} (backup skipped: the ROM contains files from mods: {})",
+                                names.join(", ")
+                            );
+                        }
+                        Err(e) => return Err(e.to_string()),
+                    }
                 }
-                Ok(format!("Detected: {}", detected.display()))
+                Ok(message)
             });
         });
     }
@@ -61,11 +74,20 @@ pub fn register(window: &MainWindow, store_path: &Path) {
             let Some(window) = window_weak.upgrade() else { return };
             let job_store_path = store_path.clone();
             run_worker(&window, store_path.clone(), "Backing up vanilla ROM...", false, move || {
-                let (_store, rom_path, backup_path, manifest_path) = rom_context(&job_store_path)?;
+                let (store, rom_path, backup_path, manifest_path) = rom_context(&job_store_path)?;
                 if !rom_path.is_dir() {
                     return Err(format!("ROM directory not found: {}", rom_path.display()));
                 }
-                backup_rom(&rom_path, &backup_path).map_err(|e| e.to_string())?;
+                match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
+                    Ok(()) => {}
+                    Err(ModError::RomNotVanilla(names)) => {
+                        return Err(format!(
+                            "Backup refused: the ROM still contains files from mods: {}. Deactivate all mods and Apply, or verify the game files in Steam, then back up again.",
+                            names.join(", ")
+                        ));
+                    }
+                    Err(e) => return Err(e.to_string()),
+                }
                 // The backup changed, so every manifest assumption is stale.
                 invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
                 Ok("Vanilla ROM backup updated.".to_string())

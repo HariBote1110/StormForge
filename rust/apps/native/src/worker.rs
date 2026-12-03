@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, TryRecvError};
 use std::thread;
 
 use slint::{ComponentHandle, SharedString};
@@ -75,6 +75,34 @@ pub fn run_worker(
                 refresh(&window, &store_path);
             }
             timer_for_closure.stop();
+        }
+    });
+    // Slint timers stop when dropped; keep this one alive until it stops itself.
+    std::mem::forget(timer);
+}
+
+/// Run `job` on a worker thread without touching the busy state. The status line is only
+/// updated when `job` returns `Some`, so a clean result is silent. Used for startup checks.
+pub fn run_background_check(window: &MainWindow, job: impl FnOnce() -> Option<String> + Send + 'static) {
+    let (tx, rx) = mpsc::channel::<Option<String>>();
+    thread::spawn(move || {
+        let _ = tx.send(job());
+    });
+
+    let window_weak = window.as_weak();
+    let timer = Rc::new(slint::Timer::default());
+    let timer_for_closure = timer.clone();
+    timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(100), move || {
+        match rx.try_recv() {
+            Ok(result) => {
+                if let (Some(window), Some(message)) = (window_weak.upgrade(), result) {
+                    window.set_status_text(SharedString::from(message));
+                }
+                timer_for_closure.stop();
+            }
+            // The worker thread is gone without a result: stop polling.
+            Err(TryRecvError::Disconnected) => timer_for_closure.stop(),
+            Err(TryRecvError::Empty) => {}
         }
     });
     // Slint timers stop when dropped; keep this one alive until it stops itself.

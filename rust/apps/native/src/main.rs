@@ -25,9 +25,12 @@ use slint::{ComponentHandle, SharedString};
 use i18n::I18n;
 use labels::apply_language;
 use model::refresh;
+use stormforge_core::contamination::find_installed_mods;
+use stormforge_core::mods::default_vanilla_backup_dir;
 use stormforge_core::rom::get_rom_path;
 use stormforge_core::store::{electron_store_path, read_store};
 use window_state::restore_window_state;
+use worker::run_background_check;
 
 slint::include_modules!();
 
@@ -61,6 +64,30 @@ fn main() {
     }
 
     callbacks::register_all(&window, &store_path);
+
+    // Warn when the vanilla backup already holds mod files: such a backup can never be
+    // made vanilla by deactivating mods. Runs only when the rom and backup both exist.
+    if let Some(dir) = &initial_store.game_directory {
+        let rom_exists = get_rom_path(dir).is_dir();
+        let backup_path = default_vanilla_backup_dir();
+        if let (true, Some(backup_path)) = (rom_exists, backup_path) {
+            if backup_path.is_dir() {
+                let mods = initial_store.mods.clone();
+                run_background_check(&window, move || {
+                    // Errors from the check are ignored: a warning is best-effort.
+                    let report = find_installed_mods(&backup_path, &mods).ok()?;
+                    if report.is_clean() {
+                        None
+                    } else {
+                        Some(format!(
+                            "Warning: the vanilla ROM backup contains files from mods: {}. Disabling those mods will not remove them. Verify the game files in Steam, then use Backup ROM.",
+                            report.installed_mods.join(", ")
+                        ))
+                    }
+                });
+            }
+        }
+    }
 
     window.run().expect("failed to run window");
 }
