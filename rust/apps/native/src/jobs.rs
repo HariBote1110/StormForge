@@ -23,6 +23,9 @@ const VERIFY_START_TIMEOUT: Duration = Duration::from_secs(90);
 /// Upper bound for a whole verification run, so a stuck run cannot hold the busy state.
 const VERIFY_TOTAL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 const VERIFY_POLL: Duration = Duration::from_millis(500);
+/// Appended to every failure after the mods have been purged from the game.
+const MODS_REMOVED_HINT: &str =
+    "Your mods were removed from the game for the verification — use \"Repair (full rebuild)\" to re-apply them.";
 
 /// Remember the Steam build the vanilla backup was taken from, so a later game update
 /// can be detected. Best-effort: a failure here must never fail the backup itself.
@@ -77,13 +80,27 @@ pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
             .to_string()
     })?;
 
-    purge_mod_files(&rom_path, &store.mods).map_err(|e| e.to_string())?;
-    invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
+    purge_mod_files(&rom_path, &store.mods).map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))?;
+    verify_and_restore(store_path, &store, &rom_path, &backup_path, &manifest_path, &log_path)
+        .map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))
+}
 
-    let offset = fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
+/// Everything after the purge. Its errors all leave the mods removed from the game, so the
+/// caller appends `MODS_REMOVED_HINT` to them once.
+fn verify_and_restore(
+    store_path: &Path,
+    store: &Store,
+    rom_path: &Path,
+    backup_path: &Path,
+    manifest_path: &Path,
+    log_path: &Path,
+) -> Result<String, String> {
+    invalidate_manifest(manifest_path).map_err(|e| e.to_string())?;
+
+    let offset = fs::metadata(log_path).map(|m| m.len()).unwrap_or(0);
     validate_game_files()?;
     let outcome = wait_for_validation(
-        &log_path,
+        log_path,
         offset,
         STORMWORKS_APP_ID,
         VERIFY_START_TIMEOUT,
@@ -102,7 +119,7 @@ pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
         return Err(format!("Steam reported \"{}\" while verifying the game files.", outcome.result));
     }
 
-    match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
+    match backup_rom_checked(rom_path, backup_path, &store.mods) {
         Ok(()) => {}
         Err(ModError::RomNotVanilla(names)) => {
             return Err(format!(
@@ -114,7 +131,7 @@ pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
     }
     record_backup_info(store.game_directory.as_deref());
     // The backup changed, so every manifest assumption is stale.
-    invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
+    invalidate_manifest(manifest_path).map_err(|e| e.to_string())?;
 
     let applied = apply_job(store_path)?;
     let verified = outcome.summary.unwrap_or_else(|| "done".to_string());
