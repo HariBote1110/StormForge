@@ -90,7 +90,7 @@ bash rust/scripts/bundle-macos.sh
 
 ### 注意
 - ローカルテスト（`test-ci-signing-macos.sh`）は `security`/`xcrun`/`openssl` をスタブ化しており、実キーチェーンや Apple への送信は検証していない。初回は `workflow_dispatch` で実 Secrets を使った通し確認が必要。
-- 現状 `macos-14` の arm64 ビルドのみ（Intel Mac 非対応）。
+- 現状 `macos-latest`（arm64）でのビルドのみ（Intel Mac 非対応）。
 
 ## 対象外
 
