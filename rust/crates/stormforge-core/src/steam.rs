@@ -95,6 +95,108 @@ pub fn detect_game_path() -> Option<PathBuf> {
     default_candidate.exists().then_some(default_candidate)
 }
 
+/// The `"buildid"` value of an app manifest (`appmanifest_<id>.acf`), digits only.
+/// Returns `None` when the key is absent or its value is not a non-empty digit string.
+pub fn parse_build_id(acf_contents: &str) -> Option<String> {
+    // Stub for the red phase.
+    let _ = acf_contents;
+    None
+}
+
+/// Path of Steam's app manifest for Stormworks, derived from the game directory: the
+/// first ancestor named `steamapps` (case-insensitive) owns `appmanifest_<id>.acf`.
+pub fn app_manifest_path(game_dir: &std::path::Path) -> Option<PathBuf> {
+    // Stub for the red phase.
+    let _ = game_dir;
+    None
+}
+
+/// The installed Stormworks build ID, read from the game's Steam app manifest.
+/// `None` on any failure (no `steamapps` ancestor, unreadable file, no build ID).
+pub fn installed_build_id(game_dir: &std::path::Path) -> Option<String> {
+    // Stub for the red phase.
+    let _ = game_dir;
+    None
+}
+
+#[cfg(test)]
+mod build_id_tests {
+    use super::*;
+    use std::path::Path;
+
+    // Realistic appmanifest fragment: tabs, keys before "buildid" and after it.
+    const ACF: &str = r#""AppState"
+{
+	"appid"		"573090"
+	"Universe"		"1"
+	"StateFlags"		"4"
+	"installdir"		"Stormworks"
+	"LastUpdated"		"1700000000"
+	"buildid"		"12345678"
+	"BytesToDownload"		"0"
+	"SizeOnDisk"		"5000000000"
+}
+"#;
+
+    #[test]
+    fn parse_build_id_reads_value_among_other_keys() {
+        assert_eq!(parse_build_id(ACF), Some("12345678".to_string()));
+    }
+
+    #[test]
+    fn parse_build_id_missing_key_is_none() {
+        let acf = ACF.replace("\"buildid\"", "\"othername\"");
+        assert_eq!(parse_build_id(&acf), None);
+    }
+
+    #[test]
+    fn parse_build_id_non_digit_is_none() {
+        let acf = ACF.replace("\"12345678\"", "\"12a45678\"");
+        assert_eq!(parse_build_id(&acf), None);
+    }
+
+    #[test]
+    fn app_manifest_path_for_windows_like_layout() {
+        let game = Path::new("D:/SteamLibrary/steamapps/common/Stormworks");
+        assert_eq!(
+            app_manifest_path(game),
+            Some(Path::new("D:/SteamLibrary/steamapps").join("appmanifest_573090.acf"))
+        );
+    }
+
+    #[test]
+    fn app_manifest_path_for_macos_like_layout() {
+        let game = Path::new("/Users/me/Library/Steam/steamapps/common/Stormworks/Stormworks.app");
+        assert_eq!(
+            app_manifest_path(game),
+            Some(Path::new("/Users/me/Library/Steam/steamapps").join("appmanifest_573090.acf"))
+        );
+    }
+
+    #[test]
+    fn app_manifest_path_without_steamapps_is_none() {
+        assert_eq!(app_manifest_path(Path::new("/opt/games/Stormworks")), None);
+    }
+
+    #[test]
+    fn installed_build_id_end_to_end_with_temp_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let steamapps = dir.path().join("steamapps");
+        let game = steamapps.join("common").join("Stormworks");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(steamapps.join("appmanifest_573090.acf"), ACF).unwrap();
+        assert_eq!(installed_build_id(&game), Some("12345678".to_string()));
+    }
+
+    #[test]
+    fn installed_build_id_missing_manifest_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("steamapps").join("common").join("Stormworks");
+        std::fs::create_dir_all(&game).unwrap();
+        assert_eq!(installed_build_id(&game), None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
