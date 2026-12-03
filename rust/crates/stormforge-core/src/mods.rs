@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
+use crate::contamination::find_installed_mods;
 use crate::metadata::{parse_metadata_xml, ModMetadata};
 use crate::store::Mod;
 
@@ -153,9 +154,11 @@ pub fn backup_rom(rom_path: &Path, backup_path: &Path) -> Result<(), ModError> {
 /// Back up `rom_path` to `backup_path`, but only when the rom is vanilla: refuses with
 /// `RomNotVanilla` when any of `mods` is still installed in it. A refused call leaves
 /// `backup_path` untouched.
-///
-/// Red-phase stub: does not check for contamination yet.
-pub fn backup_rom_checked(rom_path: &Path, backup_path: &Path, _mods: &[Mod]) -> Result<(), ModError> {
+pub fn backup_rom_checked(rom_path: &Path, backup_path: &Path, mods: &[Mod]) -> Result<(), ModError> {
+    let report = find_installed_mods(rom_path, mods)?;
+    if !report.is_clean() {
+        return Err(ModError::RomNotVanilla(report.installed_mods));
+    }
     backup_rom(rom_path, backup_path)
 }
 

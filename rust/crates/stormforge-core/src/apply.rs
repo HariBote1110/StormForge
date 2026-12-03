@@ -77,7 +77,7 @@ fn mtime_ms(metadata: &fs::Metadata) -> i64 {
 
 /// Recursively collect every file under `root`, returning `/`-separated paths relative
 /// to `root`, each paired with its metadata.
-fn walk_files(root: &Path) -> io::Result<Vec<(String, fs::Metadata)>> {
+pub(crate) fn walk_files(root: &Path) -> io::Result<Vec<(String, fs::Metadata)>> {
     let mut results = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

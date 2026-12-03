@@ -2,12 +2,16 @@
 //! the files a mod installs. Such a rom cannot be made vanilla by deactivating mods,
 //! because the mod-added files are never removed from it.
 
-use std::fs;
-use std::io;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 
+use crate::apply::walk_files;
 use crate::mods::MOD_FOLDERS;
 use crate::store::Mod;
+
+/// Chunk size for streaming content comparison; keeps memory bounded for large files.
+const COMPARE_CHUNK: usize = 128 * 1024;
 
 /// The result of a contamination scan: the names of the mods that are installed in the
 /// scanned root, in the order the mods were supplied.
@@ -31,8 +35,94 @@ impl ContaminationReport {
 /// mods that happen to ship some unmodified vanilla files. Mods whose directory is
 /// missing or that have no `MOD_FOLDERS` files are skipped.
 pub fn find_installed_mods(target_root: &Path, mods: &[Mod]) -> io::Result<ContaminationReport> {
-    let _ = (target_root, mods);
-    Ok(ContaminationReport::default())
+    let mut installed_mods = Vec::new();
+    for mod_entry in mods {
+        if mod_is_installed(target_root, mod_entry)? {
+            installed_mods.push(mod_entry.name.clone());
+        }
+    }
+    Ok(ContaminationReport { installed_mods })
+}
+
+/// True when every `MOD_FOLDERS` file of `mod_entry` exists identically in `target_root`,
+/// and the mod has at least one such file.
+fn mod_is_installed(target_root: &Path, mod_entry: &Mod) -> io::Result<bool> {
+    if !mod_entry.path.is_dir() {
+        return Ok(false);
+    }
+
+    let mut file_count = 0usize;
+    for dir_entry in fs::read_dir(&mod_entry.path)? {
+        let dir_entry = dir_entry?;
+        if !dir_entry.file_type()?.is_dir() {
+            continue;
+        }
+        let folder_name = dir_entry.file_name().to_string_lossy().to_lowercase();
+        if !MOD_FOLDERS.iter().any(|f| f.to_lowercase() == folder_name) {
+            continue;
+        }
+
+        // Same mapping as apply.rs `build_desired_state`: the destination is the
+        // lowercased folder name followed by the unchanged inner path.
+        let folder_path = dir_entry.path();
+        for (inner_rel, _metadata) in walk_files(&folder_path)? {
+            let inner: PathBuf = inner_rel.split('/').collect();
+            let mod_file = folder_path.join(&inner);
+            let target_file = target_root.join(&folder_name).join(&inner);
+            file_count += 1;
+            if !same_content(&mod_file, &target_file)? {
+                return Ok(false);
+            }
+        }
+    }
+
+    Ok(file_count > 0)
+}
+
+/// Size first, then a streamed byte comparison. A missing or non-file target is a
+/// mismatch, not an error.
+fn same_content(mod_file: &Path, target_file: &Path) -> io::Result<bool> {
+    let target_meta = match fs::metadata(target_file) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err),
+    };
+    if !target_meta.is_file() {
+        return Ok(false);
+    }
+    if fs::metadata(mod_file)?.len() != target_meta.len() {
+        return Ok(false);
+    }
+
+    let mut mod_reader = File::open(mod_file)?;
+    let mut target_reader = File::open(target_file)?;
+    let mut mod_buf = vec![0u8; COMPARE_CHUNK];
+    let mut target_buf = vec![0u8; COMPARE_CHUNK];
+    loop {
+        let mod_len = fill(&mut mod_reader, &mut mod_buf)?;
+        let target_len = fill(&mut target_reader, &mut target_buf)?;
+        if mod_len != target_len || mod_buf[..mod_len] != target_buf[..target_len] {
+            return Ok(false);
+        }
+        if mod_len == 0 {
+            return Ok(true);
+        }
+    }
+}
+
+/// Read until `buf` is full or EOF, so chunk boundaries line up between the two files
+/// even when `read` returns short counts.
+fn fill(reader: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match reader.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(filled)
 }
 
 #[cfg(test)]
