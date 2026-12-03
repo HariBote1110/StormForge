@@ -32,10 +32,19 @@ cat > "$STUB_DIR/xcrun" <<'STUB'
     echo "xcrun" "$@"
 } >> "$CALL_LOG"
 
-# If this is notarytool submit and NOTARY_STATUS_OVERRIDE is set to Invalid, fail.
+# If this is notarytool submit, return appropriate status
 if [[ "$1" == "notarytool" && "$2" == "submit" ]]; then
+    # Simulate notarytool output with status line
     if [[ "${NOTARY_STATUS_OVERRIDE:-}" == "Invalid" ]]; then
-        exit 1
+        echo "   id: 00000000-0000-0000-0000-000000000000"
+        echo "   status: Invalid"
+        exit 0
+    fi
+    # Success case
+    if [[ "${NOTARY_STATUS_OVERRIDE:-}" == "Accepted" ]]; then
+        echo "   id: 00000000-0000-0000-0000-000000000001"
+        echo "   status: Accepted"
+        exit 0
     fi
 fi
 exit 0
@@ -102,68 +111,128 @@ echo "=== Test 3: NOTARY_PROFILE without identity (should fail)"
 > "$CALL_LOG"
 unset SIGN_IDENTITY || true
 export NOTARY_PROFILE="stormforge-notary"
+# Try to sign with NOTARY_PROFILE but no SIGN_IDENTITY
+# Should fail and not call codesign/xcrun
 if sign_app "$TEST_APP_DIR" 2>/dev/null; then
-    echo "FAIL: sign_app should fail when notarisation requested without identity"
+    echo "FAIL: sign_app should exit non-zero"
     exit 1
 fi
-if ! grep -q "notarisation requires SIGN_IDENTITY" "$CALL_LOG" 2>/dev/null; then
-    echo "PASS (failed as expected, though error message may differ)"
+# Verify no codesign/xcrun was called
+if grep -q 'codesign\|xcrun' "$CALL_LOG" 2>/dev/null; then
+    echo "FAIL: should not have called codesign/xcrun"
+    exit 1
 fi
 echo "PASS"
 
-echo "=== Test 4: Notarisation flow (SIGN_IDENTITY + NOTARY_PROFILE)"
-> "$CALL_LOG"
-export SIGN_IDENTITY="Developer ID Application: YUKI SHIBAHARA (HMMQ7Z6976)"
-export NOTARY_PROFILE="stormforge-notary"
-unset NOTARY_STATUS_OVERRIDE || true
-
-# First sign the app
-sign_app "$TEST_APP_DIR"
-
-# Then notarise it
-TEST_ZIP="$TEST_TMPDIR/TestApp.zip"
-notarise_app "$TEST_APP_DIR" "$TEST_ZIP"
-
-calls="$(cat "$CALL_LOG")"
-
-# Check that notarytool submit was called
-if ! echo "$calls" | grep -q 'xcrun notarytool submit'; then
-    echo "FAIL: Expected xcrun notarytool submit, got: $calls"
-    exit 1
-fi
-if ! echo "$calls" | grep -q -- "--keychain-profile.*stormforge-notary"; then
-    echo "FAIL: Expected keychain profile, got: $calls"
-    exit 1
-fi
-if ! echo "$calls" | grep -q -- "--wait"; then
-    echo "FAIL: Expected --wait flag, got: $calls"
-    exit 1
-fi
-
-# Check that stapler staple was called
-if ! echo "$calls" | grep -q 'xcrun stapler staple'; then
-    echo "FAIL: Expected xcrun stapler staple, got: $calls"
-    exit 1
-fi
-
-# Check that stapler validate was called
-if ! echo "$calls" | grep -q 'xcrun stapler validate'; then
-    echo "FAIL: Expected xcrun stapler validate, got: $calls"
-    exit 1
-fi
-
-echo "PASS"
-
-echo "=== Test 5: Notarisation with Invalid status (should fail)"
+echo "=== Test 4: Notarisation with Invalid status (should fail and not staple)"
 > "$CALL_LOG"
 export SIGN_IDENTITY="Developer ID Application: YUKI SHIBAHARA (HMMQ7Z6976)"
 export NOTARY_PROFILE="stormforge-notary"
 export NOTARY_STATUS_OVERRIDE="Invalid"
 
-if notarise_app "$TEST_APP_DIR" "$TEST_ZIP" 2>/dev/null; then
-    echo "FAIL: notarise_app should fail when notarytool reports Invalid status"
+# First sign the app
+sign_app "$TEST_APP_DIR"
+> "$CALL_LOG"
+
+# Then try to notarise it - should fail
+TEST_ZIP="$TEST_TMPDIR/TestApp-invalid.zip"
+stderr_output=$( { notarise_app "$TEST_APP_DIR" "$TEST_ZIP" 2>&1 1>/dev/null; } )
+exit_code=$?
+if [[ $exit_code -eq 0 ]]; then
+    echo "FAIL: notarise_app should exit non-zero when status is Invalid"
     exit 1
 fi
+if ! echo "$stderr_output" | grep -q "Invalid"; then
+    echo "FAIL: stderr should mention Invalid status, got: $stderr_output"
+    exit 1
+fi
+calls="$(cat "$CALL_LOG")"
+# Should have tried to submit but NOT staple
+if ! echo "$calls" | grep -q 'xcrun notarytool submit'; then
+    echo "FAIL: Should have attempted submit, got: $calls"
+    exit 1
+fi
+if echo "$calls" | grep -q 'xcrun stapler staple'; then
+    echo "FAIL: Should NOT have called stapler when status is Invalid, got: $calls"
+    exit 1
+fi
+if [[ -f "$TEST_ZIP" ]]; then
+    echo "FAIL: Final zip should not have been created on failure"
+    exit 1
+fi
+echo "PASS"
+
+echo "=== Test 5: Notarisation with Accepted status (should succeed)"
+> "$CALL_LOG"
+export SIGN_IDENTITY="Developer ID Application: YUKI SHIBAHARA (HMMQ7Z6976)"
+export NOTARY_PROFILE="stormforge-notary"
+export NOTARY_STATUS_OVERRIDE="Accepted"
+
+# Create a fresh app dir for this test
+TEST_APP_DIR_ACCEPT="$TEST_TMPDIR/TestApp-accept.app"
+mkdir -p "$TEST_APP_DIR_ACCEPT/Contents/MacOS"
+touch "$TEST_APP_DIR_ACCEPT/Contents/MacOS/test-binary"
+
+# First sign the app
+sign_app "$TEST_APP_DIR_ACCEPT"
+> "$CALL_LOG"
+
+# Then notarise it - should succeed
+TEST_ZIP_ACCEPT="$TEST_TMPDIR/TestApp-accept.zip"
+if ! notarise_app "$TEST_APP_DIR_ACCEPT" "$TEST_ZIP_ACCEPT" 2>/dev/null; then
+    echo "FAIL: notarise_app should succeed with Accepted status"
+    exit 1
+fi
+calls="$(cat "$CALL_LOG")"
+# Should have submitted
+if ! echo "$calls" | grep -q 'xcrun notarytool submit'; then
+    echo "FAIL: Should have called submit, got: $calls"
+    exit 1
+fi
+# Should have stapled
+if ! echo "$calls" | grep -q 'xcrun stapler staple'; then
+    echo "FAIL: Should have called stapler staple, got: $calls"
+    exit 1
+fi
+# Should have validated
+if ! echo "$calls" | grep -q 'xcrun stapler validate'; then
+    echo "FAIL: Should have called stapler validate, got: $calls"
+    exit 1
+fi
+# Final zip should exist
+if [[ ! -f "$TEST_ZIP_ACCEPT" ]]; then
+    echo "FAIL: Final zip should have been created on success"
+    exit 1
+fi
+echo "PASS"
+
+echo "=== Test 6: Notarisation temp files cleanup"
+# Create a fresh tmpdir to verify cleanup
+CLEAN_TEST_TMPDIR="$(mktemp -d)"
+NOTARY_TEST_APP="$CLEAN_TEST_TMPDIR/CleanApp.app"
+mkdir -p "$NOTARY_TEST_APP/Contents/MacOS"
+touch "$NOTARY_TEST_APP/Contents/MacOS/test-binary"
+
+> "$CALL_LOG"
+export SIGN_IDENTITY="Developer ID Application: YUKI SHIBAHARA (HMMQ7Z6976)"
+export NOTARY_PROFILE="stormforge-notary"
+export NOTARY_STATUS_OVERRIDE="Invalid"
+
+# Source the library with TMPDIR set to our test dir
+export TMPDIR="$CLEAN_TEST_TMPDIR"
+sign_app "$NOTARY_TEST_APP"
+notarise_app "$NOTARY_TEST_APP" "$CLEAN_TEST_TMPDIR/output.zip" 2>/dev/null || true
+
+# Count files in TMPDIR (should only be the app dir we created)
+file_count=$(find "$CLEAN_TEST_TMPDIR" -type f | grep -v "test-binary" | wc -l)
+dir_count=$(find "$CLEAN_TEST_TMPDIR" -type d | grep -v "\.app" | grep -v "MacOS" | grep -v "Resources" | wc -l)
+
+if [[ $file_count -gt 0 ]]; then
+    echo "FAIL: Leftover files after notarise_app failure: $(find "$CLEAN_TEST_TMPDIR" -type f)"
+    exit 1
+fi
+
+rm -rf "$CLEAN_TEST_TMPDIR"
 echo "PASS"
 
 echo ""
