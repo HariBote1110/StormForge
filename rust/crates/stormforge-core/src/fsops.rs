@@ -18,18 +18,30 @@ use rayon::prelude::*;
 /// Other errors and success return immediately; after the last attempt the last
 /// error is returned.
 pub fn retry_on_dir_not_empty<T>(
-    _attempts: u32,
-    _delay: Duration,
+    attempts: u32,
+    delay: Duration,
     mut op: impl FnMut() -> io::Result<T>,
 ) -> io::Result<T> {
-    op()
+    let mut attempt = 1;
+    loop {
+        match op() {
+            Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty && attempt < attempts => {
+                std::thread::sleep(delay * attempt);
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
 }
 
 /// Remove a directory tree, tolerating transient `DirectoryNotEmpty` errors caused by
 /// other processes (Steam, Spotlight, Finder) creating entries while it is removed.
 /// A missing path counts as success, since an earlier partial attempt may have removed it.
 pub fn remove_dir_all_robust(path: &Path) -> io::Result<()> {
-    fs::remove_dir_all(path)
+    retry_on_dir_not_empty(5, Duration::from_millis(200), || match fs::remove_dir_all(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    })
 }
 
 /// Copy a single file, preferring a filesystem clone (reflink/clonefile) and falling
