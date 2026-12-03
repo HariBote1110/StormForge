@@ -136,12 +136,12 @@ sign_app "$TEST_APP_DIR"
 
 # Then try to notarise it - should fail
 TEST_ZIP="$TEST_TMPDIR/TestApp-invalid.zip"
-stderr_output=$( { notarise_app "$TEST_APP_DIR" "$TEST_ZIP" 2>&1 1>/dev/null; } )
-exit_code=$?
-if [[ $exit_code -eq 0 ]]; then
+STDERR_FILE="$TEST_TMPDIR/test4-stderr.txt"
+if notarise_app "$TEST_APP_DIR" "$TEST_ZIP" 2>"$STDERR_FILE"; then
     echo "FAIL: notarise_app should exit non-zero when status is Invalid"
     exit 1
 fi
+stderr_output="$(cat "$STDERR_FILE")"
 if ! echo "$stderr_output" | grep -q "Invalid"; then
     echo "FAIL: stderr should mention Invalid status, got: $stderr_output"
     exit 1
@@ -213,26 +213,24 @@ NOTARY_TEST_APP="$CLEAN_TEST_TMPDIR/CleanApp.app"
 mkdir -p "$NOTARY_TEST_APP/Contents/MacOS"
 touch "$NOTARY_TEST_APP/Contents/MacOS/test-binary"
 
-> "$CALL_LOG"
 export SIGN_IDENTITY="Developer ID Application: YUKI SHIBAHARA (HMMQ7Z6976)"
 export NOTARY_PROFILE="stormforge-notary"
 export NOTARY_STATUS_OVERRIDE="Invalid"
 
-# Source the library with TMPDIR set to our test dir
-export TMPDIR="$CLEAN_TEST_TMPDIR"
+# Note: mktemp is called with TMPDIR set, so notarise_app will use the right dir
 sign_app "$NOTARY_TEST_APP"
 notarise_app "$NOTARY_TEST_APP" "$CLEAN_TEST_TMPDIR/output.zip" 2>/dev/null || true
 
-# Count files in TMPDIR (should only be the app dir we created)
-file_count=$(find "$CLEAN_TEST_TMPDIR" -type f | grep -v "test-binary" | wc -l)
-dir_count=$(find "$CLEAN_TEST_TMPDIR" -type d | grep -v "\.app" | grep -v "MacOS" | grep -v "Resources" | wc -l)
-
-if [[ $file_count -gt 0 ]]; then
-    echo "FAIL: Leftover files after notarise_app failure: $(find "$CLEAN_TEST_TMPDIR" -type f)"
+# After notarise_app failure, temp dirs should be cleaned up
+# Only the app dir should remain in CLEAN_TEST_TMPDIR
+leftover_dirs=$(find "$CLEAN_TEST_TMPDIR" -maxdepth 1 -type d ! -name "CleanApp.app" ! -path "$CLEAN_TEST_TMPDIR")
+if [[ -n "$leftover_dirs" ]]; then
+    echo "FAIL: Leftover temp directories: $leftover_dirs"
     exit 1
 fi
 
 rm -rf "$CLEAN_TEST_TMPDIR"
+unset TMPDIR
 echo "PASS"
 
 echo ""

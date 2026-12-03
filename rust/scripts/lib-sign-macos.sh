@@ -41,8 +41,8 @@ sign_app() {
 # Notarise an app bundle and staple the result.
 #
 # Requires SIGN_IDENTITY to be set and not ad-hoc.
-# Creates a temporary zip, submits for notarisation, waits for Accepted status,
-# staples the app, then re-zips and cleans up.
+# Creates a temporary directory with a zip, submits for notarisation,
+# waits for Accepted status, staples the app, then re-zips and cleans up.
 notarise_app() {
     local app_dir="$1"
     local final_zip="$2"
@@ -59,9 +59,10 @@ notarise_app() {
         return 1
     fi
 
-    # Create a temporary zip for submission.
-    local temp_zip="$(mktemp).zip"
-    trap 'rm -f "$temp_zip"' RETURN
+    # Create a temporary directory for submission.
+    local temp_dir
+    temp_dir="$(mktemp -d)"
+    local temp_zip="$temp_dir/notarise.zip"
 
     echo "==> Zipping for notarisation"
     local parent_dir="$(dirname "$app_dir")"
@@ -69,13 +70,32 @@ notarise_app() {
     (cd "$parent_dir" && ditto -c -k --keepParent "$app_name" "$temp_zip")
 
     echo "==> Submitting for notarisation"
-    if ! xcrun notarytool submit "$temp_zip" --keychain-profile "$notary_profile" --wait; then
+    local submit_output
+    submit_output=$(xcrun notarytool submit "$temp_zip" --keychain-profile "$notary_profile" --wait 2>&1)
+    local submit_exit=$?
+
+    # Check both exit code and output status
+    if [[ $submit_exit -ne 0 ]]; then
         echo "ERROR: notarytool submit failed" >&2
+        echo "$submit_output" >&2
+        rm -rf "$temp_dir"
         return 1
     fi
 
-    # Check the status (the output should indicate Accepted).
-    # If the submission failed, notarytool would have already returned non-zero.
+    # Verify the status is Accepted (not Invalid or other state)
+    if ! echo "$submit_output" | grep -q "status: Accepted"; then
+        echo "ERROR: notarisation was not accepted. Status output:" >&2
+        echo "$submit_output" >&2
+        # Try to extract submission ID for user to check logs
+        local submission_id
+        submission_id=$(echo "$submit_output" | grep "id:" | awk '{print $NF}' | head -1)
+        if [[ -n "$submission_id" ]]; then
+            echo "To check submission details, run:" >&2
+            echo "xcrun notarytool log $submission_id --keychain-profile $notary_profile" >&2
+        fi
+        rm -rf "$temp_dir"
+        return 1
+    fi
 
     echo "==> Stapling the app"
     xcrun stapler staple "$app_dir"
@@ -86,6 +106,9 @@ notarise_app() {
     echo "==> Creating final zip with stapled app"
     rm -f "$final_zip"
     (cd "$parent_dir" && ditto -c -k --keepParent "$app_name" "$final_zip")
+
+    # Clean up temporary directory
+    rm -rf "$temp_dir"
 
     echo "==> Notarisation complete: $final_zip"
 }
