@@ -8,12 +8,13 @@ use stormforge_core::apply::differential_apply_recording;
 use stormforge_core::backup_info::{default_backup_info_path, write_backup_info, BackupInfo};
 use stormforge_core::manifest::{default_manifest_path, invalidate_manifest};
 use stormforge_core::mods::{
-    add_mod_from_path, backup_rom_checked, default_vanilla_backup_dir, purge_mod_files, ModError,
+    add_mod_from_path, backup_rom_checked, default_vanilla_backup_dir, mods_for_purge, purge_mod_files,
+    ModError,
 };
 use stormforge_core::rom::get_rom_path;
 use stormforge_core::steam::{content_log_path, installed_build_id, STORMWORKS_APP_ID};
 use stormforge_core::steam_log::{wait_for_validation, WaitError};
-use stormforge_core::store::{read_store, write_store, Store};
+use stormforge_core::store::{read_store, write_store, Mod, Store};
 
 use crate::platform::validate_game_files;
 use crate::worker::format_stats;
@@ -65,9 +66,10 @@ pub fn apply_job(store_path: &Path) -> Result<String, String> {
 }
 
 /// "Update Vanilla ROM Backup" with Steam verification. Order matters: every precondition
-/// is checked before the rom is touched. Then the registered mods' files are purged, Steam
-/// restores the vanilla files (it does not delete extra files, hence the purge), the
-/// now-vanilla rom is backed up, and the active mods are re-applied.
+/// is checked before the rom is touched. Then the files of every mod in the mods folder
+/// (registered or not) are purged, Steam restores the vanilla files (it does not delete
+/// extra files, hence the purge), the now-vanilla rom is backed up, and the active mods are
+/// re-applied.
 pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
     let (store, rom_path, backup_path, manifest_path) = rom_context(store_path)?;
     if !rom_path.is_dir() {
@@ -80,8 +82,9 @@ pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
             .to_string()
     })?;
 
-    purge_mod_files(&rom_path, &store.mods).map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))?;
-    verify_and_restore(store_path, &store, &rom_path, &backup_path, &manifest_path, &log_path)
+    let purge_set = mods_for_purge(&mods_dir(store_path), &store.mods).map_err(|e| e.to_string())?;
+    purge_mod_files(&rom_path, &purge_set).map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))?;
+    verify_and_restore(store_path, &store, &purge_set, &rom_path, &backup_path, &manifest_path, &log_path)
         .map_err(|e| format!("{e} {MODS_REMOVED_HINT}"))
 }
 
@@ -90,6 +93,7 @@ pub fn verify_and_backup_job(store_path: &Path) -> Result<String, String> {
 fn verify_and_restore(
     store_path: &Path,
     store: &Store,
+    purge_set: &[Mod],
     rom_path: &Path,
     backup_path: &Path,
     manifest_path: &Path,
@@ -119,7 +123,7 @@ fn verify_and_restore(
         return Err(format!("Steam reported \"{}\" while verifying the game files.", outcome.result));
     }
 
-    match backup_rom_checked(rom_path, backup_path, &store.mods) {
+    match backup_rom_checked(rom_path, backup_path, purge_set) {
         Ok(()) => {}
         Err(ModError::RomNotVanilla(names)) => {
             return Err(format!(
@@ -138,6 +142,11 @@ fn verify_and_restore(
     Ok(format!("Verified ({verified}), backed up the vanilla ROM, and re-applied mods. {applied}"))
 }
 
+/// The mods folder that sits next to store.json.
+fn mods_dir(store_path: &Path) -> PathBuf {
+    store_path.parent().map(|p| p.join("mods")).unwrap_or_else(|| PathBuf::from("mods"))
+}
+
 /// Extract a mod archive and register (or replace) it in the store. Shared by the Add
 /// Mod button and file drag-and-drop. Returns the status-line message.
 pub fn add_mod_file(store_path: &Path, path: &Path) -> Result<String, String> {
@@ -148,9 +157,8 @@ pub fn add_mod_file(store_path: &Path, path: &Path) -> Result<String, String> {
 
     let mod_name =
         path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "mod".to_string());
-    let mods_dir = store_path.parent().map(|p| p.join("mods")).unwrap_or_else(|| PathBuf::from("mods"));
 
-    let new_mod = add_mod_from_path(path, &mods_dir, &mod_name).map_err(|e| e.to_string())?;
+    let new_mod = add_mod_from_path(path, &mods_dir(store_path), &mod_name).map_err(|e| e.to_string())?;
     let mut store = read_store(store_path);
     if let Some(existing) = store.mods.iter_mut().find(|m| m.name == new_mod.name) {
         *existing = new_mod;

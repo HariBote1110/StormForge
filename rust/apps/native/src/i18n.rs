@@ -30,7 +30,7 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("VERIFY_BEFORE_BACKUP_TITLE", "バニラROMバックアップの更新"),
             (
                 "VERIFY_BEFORE_BACKUP_MESSAGE",
-                "バックアップの前に Steam で整合性確認をしますか？（推奨）\n\nStormForge が登録済み MOD のファイルをゲームから取り除き、Steam がバニラのファイルを復元します。その後バックアップを取り、有効な MOD を適用し直します。先にゲームを終了してください。",
+                "バックアップの前に Steam で整合性確認をしますか？（推奨）\n\nStormForge が mods フォルダにあるすべての MOD のファイルをゲームから取り除き、Steam がバニラのファイルを復元します。その後バックアップを取り、有効な MOD を適用し直します。先にゲームを終了してください。",
             ),
         ]
     } else {
@@ -43,7 +43,7 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("VERIFY_BEFORE_BACKUP_TITLE", "Update Vanilla ROM Backup"),
             (
                 "VERIFY_BEFORE_BACKUP_MESSAGE",
-                "Verify the game files in Steam before taking the backup? (Recommended)\n\nStormForge removes the registered mods' files from the game, has Steam restore the vanilla files, backs up the result and re-applies your active mods. Close the game first.",
+                "Verify the game files in Steam before taking the backup? (Recommended)\n\nStormForge removes the files of every mod in its mods folder from the game, has Steam restore the vanilla files, backs up the result and re-applies your active mods. Close the game first.",
             ),
         ]
     };
