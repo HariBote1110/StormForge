@@ -27,7 +27,11 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("COPY", "コピー"),
             ("REPAIR_FULL_REBUILD", "修復（フル再構築）"),
             ("DROP_HERE", ".slp / .zip をここにドロップして MOD を追加"),
-            ("VALIDATE_GAME_FILES", "ゲームファイルの整合性を確認（Steam）"),
+            ("VERIFY_BEFORE_BACKUP_TITLE", "バニラROMバックアップの更新"),
+            (
+                "VERIFY_BEFORE_BACKUP_MESSAGE",
+                "バックアップの前に Steam で整合性確認をしますか？（推奨）\n\nStormForge が登録済み MOD のファイルをゲームから取り除き、Steam がバニラのファイルを復元します。その後バックアップを取り、有効な MOD を適用し直します。先にゲームを終了してください。",
+            ),
         ]
     } else {
         &[
@@ -36,7 +40,11 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("COPY", "Copy"),
             ("REPAIR_FULL_REBUILD", "Repair (full rebuild)"),
             ("DROP_HERE", "Drop .slp / .zip files here to add mods"),
-            ("VALIDATE_GAME_FILES", "Verify Game Files (Steam)"),
+            ("VERIFY_BEFORE_BACKUP_TITLE", "Update Vanilla ROM Backup"),
+            (
+                "VERIFY_BEFORE_BACKUP_MESSAGE",
+                "Verify the game files in Steam before taking the backup? (Recommended)\n\nStormForge removes the registered mods' files from the game, has Steam restore the vanilla files, backs up the result and re-applies your active mods. Close the game first.",
+            ),
         ]
     };
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()

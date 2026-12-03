@@ -45,7 +45,7 @@ fn backup_startup_warning(backup_path: &Path, game_dir: &Path, mods: &[Mod]) -> 
         .filter(|report| !report.is_clean())
         .map(|report| {
             format!(
-                "Warning: the vanilla ROM backup contains files from mods: {}. Disabling those mods will not remove them. Use \"Verify Game Files (Steam)\", then \"Update Vanilla ROM Backup\".",
+                "Warning: the vanilla ROM backup contains files from mods: {}. Disabling those mods will not remove them. Use \"Update Vanilla ROM Backup\" and choose to verify in Steam.",
                 report.installed_mods.join(", ")
             )
         });

@@ -2,25 +2,39 @@ use std::path::Path;
 
 use slint::ComponentHandle;
 
-use stormforge_core::backup_info::{default_backup_info_path, write_backup_info, BackupInfo};
 use stormforge_core::manifest::{default_manifest_path, invalidate_manifest};
 use stormforge_core::mods::{backup_rom_checked, default_vanilla_backup_dir, ModError};
 use stormforge_core::rom::get_rom_path;
-use stormforge_core::steam::{detect_game_path, installed_build_id};
+use stormforge_core::steam::detect_game_path;
 use stormforge_core::store::{read_store, write_store};
 
 use crate::i18n::I18n;
-use crate::jobs::{apply_job, rom_context};
+use crate::jobs::{apply_job, record_backup_info, rom_context, verify_and_backup_job};
 use crate::labels::apply_language;
+use crate::platform::confirm;
 use crate::worker::run_worker;
 use crate::MainWindow;
 
-/// Remember the Steam build the vanilla backup was taken from, so a later game update
-/// can be detected. Best-effort: a failure here must never fail the backup itself.
-fn record_backup_info(game_dir: Option<&Path>) {
-    let Some(info_path) = default_backup_info_path() else { return };
-    let info = BackupInfo { build_id: game_dir.and_then(installed_build_id) };
-    let _ = write_backup_info(&info_path, &info);
+/// The plain backup (no Steam verification): back up the rom as it is, if it is vanilla.
+fn backup_only_job(store_path: &Path) -> Result<String, String> {
+    let (store, rom_path, backup_path, manifest_path) = rom_context(store_path)?;
+    if !rom_path.is_dir() {
+        return Err(format!("ROM directory not found: {}", rom_path.display()));
+    }
+    match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
+        Ok(()) => {}
+        Err(ModError::RomNotVanilla(names)) => {
+            return Err(format!(
+                "Backup refused: the ROM still contains files from mods: {}. Deactivate all mods and Apply, or use \"Update Vanilla ROM Backup\" and choose to verify in Steam.",
+                names.join(", ")
+            ));
+        }
+        Err(e) => return Err(e.to_string()),
+    }
+    record_backup_info(store.game_directory.as_deref());
+    // The backup changed, so every manifest assumption is stale.
+    invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
+    Ok("Vanilla ROM backup updated.".to_string())
 }
 
 pub fn register(window: &MainWindow, store_path: &Path) {
@@ -82,27 +96,22 @@ pub fn register(window: &MainWindow, store_path: &Path) {
         let window_weak = window.as_weak();
         window.on_backup_rom(move || {
             let Some(window) = window_weak.upgrade() else { return };
+            // The dialog runs on the main thread (rfd requirement), before any worker starts.
+            let language = read_store(&store_path).settings.language;
+            let tr = I18n::new(language.as_deref().unwrap_or("en"));
+            let verify_first =
+                confirm(&tr.t("VERIFY_BEFORE_BACKUP_TITLE"), &tr.t("VERIFY_BEFORE_BACKUP_MESSAGE"));
+
             let job_store_path = store_path.clone();
-            run_worker(&window, store_path.clone(), "Backing up vanilla ROM...", false, move || {
-                let (store, rom_path, backup_path, manifest_path) = rom_context(&job_store_path)?;
-                if !rom_path.is_dir() {
-                    return Err(format!("ROM directory not found: {}", rom_path.display()));
-                }
-                match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
-                    Ok(()) => {}
-                    Err(ModError::RomNotVanilla(names)) => {
-                        return Err(format!(
-                            "Backup refused: the ROM still contains files from mods: {}. Deactivate all mods and Apply, or use \"Verify Game Files (Steam)\", then back up again.",
-                            names.join(", ")
-                        ));
-                    }
-                    Err(e) => return Err(e.to_string()),
-                }
-                record_backup_info(store.game_directory.as_deref());
-                // The backup changed, so every manifest assumption is stale.
-                invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
-                Ok("Vanilla ROM backup updated.".to_string())
-            });
+            if verify_first {
+                run_worker(&window, store_path.clone(), "Verifying game files in Steam...", true, move || {
+                    verify_and_backup_job(&job_store_path)
+                });
+            } else {
+                run_worker(&window, store_path.clone(), "Backing up vanilla ROM...", false, move || {
+                    backup_only_job(&job_store_path)
+                });
+            }
         });
     }
 

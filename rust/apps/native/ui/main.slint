@@ -70,7 +70,6 @@ export component MainWindow inherits Window {
     in property <string> l-auto-detect: "Auto Detect";
     in property <string> l-update-backup: "Update Vanilla ROM Backup";
     in property <string> l-repair: "Repair (full rebuild)";
-    in property <string> l-validate-game-files: "Verify Game Files (Steam)";
     in property <string> l-launch-game: "Launch Game";
     in property <string> l-drop-here: "Drop .slp / .zip files here to add mods";
     in property <string> l-controls: "Controls";
@@ -94,7 +93,6 @@ export component MainWindow inherits Window {
     callback auto-detect();
     callback backup-rom();
     callback repair();
-    callback validate-game-files();
 
     property <string> playlist-name-input;
 
@@ -232,7 +230,6 @@ export component MainWindow inherits Window {
                                     AppButton { text: root.l-update-backup; enabled: !root.busy; clicked => { root.backup-rom(); } }
                                 }
                                 Row {
-                                    AppButton { text: root.l-validate-game-files; enabled: !root.busy; clicked => { root.validate-game-files(); } }
                                     AppButton { text: root.l-repair; enabled: !root.busy; clicked => { root.repair(); } }
                                 }
                             }

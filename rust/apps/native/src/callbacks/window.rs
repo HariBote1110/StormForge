@@ -5,7 +5,7 @@ use slint::ComponentHandle;
 
 use crate::jobs::add_mod_file;
 use crate::model::refresh;
-use crate::platform::{launch_game, validate_game_files};
+use crate::platform::launch_game;
 use crate::window_state::save_window_state;
 use crate::MainWindow;
 
@@ -52,20 +52,6 @@ pub fn register(window: &MainWindow, store_path: &Path) {
             let Some(window) = window_weak.upgrade() else { return };
             if let Err(err) = launch_game() {
                 window.set_status_text(format!("Failed to launch game: {err}").into());
-            }
-        });
-    }
-
-    {
-        let window_weak = window.as_weak();
-        window.on_validate_game_files(move || {
-            let Some(window) = window_weak.upgrade() else { return };
-            match validate_game_files() {
-                Ok(()) => window.set_status_text(
-                    "Steam is verifying the game files. When it finishes, use \"Update Vanilla ROM Backup\" and Apply again."
-                        .into(),
-                ),
-                Err(err) => window.set_status_text(format!("Failed to open Steam: {err}").into()),
             }
         });
     }
