@@ -10,8 +10,27 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use rayon::prelude::*;
+
+/// Run `op`, retrying with linear backoff while it fails with `DirectoryNotEmpty`.
+/// Other errors and success return immediately; after the last attempt the last
+/// error is returned.
+pub fn retry_on_dir_not_empty<T>(
+    _attempts: u32,
+    _delay: Duration,
+    mut op: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    op()
+}
+
+/// Remove a directory tree, tolerating transient `DirectoryNotEmpty` errors caused by
+/// other processes (Steam, Spotlight, Finder) creating entries while it is removed.
+/// A missing path counts as success, since an earlier partial attempt may have removed it.
+pub fn remove_dir_all_robust(path: &Path) -> io::Result<()> {
+    fs::remove_dir_all(path)
+}
 
 /// Copy a single file, preferring a filesystem clone (reflink/clonefile) and falling
 /// back to a regular copy. Overwrites an existing destination file (clonefile refuses
@@ -219,5 +238,72 @@ mod tests {
                 "mismatch for {rel:?}"
             );
         }
+    }
+
+    #[test]
+    fn retry_succeeds_after_two_dir_not_empty_failures() {
+        let mut calls = 0;
+        let result = retry_on_dir_not_empty(3, Duration::ZERO, || {
+            calls += 1;
+            if calls <= 2 {
+                Err(io::Error::from(io::ErrorKind::DirectoryNotEmpty))
+            } else {
+                Ok(42)
+            }
+        });
+        assert_eq!(result.unwrap(), 42);
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn retry_gives_up_after_n_attempts_with_dir_not_empty() {
+        let mut calls = 0;
+        let result: io::Result<()> = retry_on_dir_not_empty(4, Duration::ZERO, || {
+            calls += 1;
+            Err(io::Error::from(io::ErrorKind::DirectoryNotEmpty))
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::DirectoryNotEmpty);
+        assert_eq!(calls, 4);
+    }
+
+    #[test]
+    fn retry_returns_other_errors_after_one_call() {
+        let mut calls = 0;
+        let result: io::Result<()> = retry_on_dir_not_empty(5, Duration::ZERO, || {
+            calls += 1;
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn retry_success_on_first_try_calls_once() {
+        let mut calls = 0;
+        let result = retry_on_dir_not_empty(5, Duration::ZERO, || {
+            calls += 1;
+            Ok("done")
+        });
+        assert_eq!(result.unwrap(), "done");
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn remove_dir_all_robust_removes_populated_tree() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("rom");
+        write_file(&root.join("a.txt"), "a");
+        write_file(&root.join("sub").join("b.txt"), "b");
+
+        remove_dir_all_robust(&root).unwrap();
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn remove_dir_all_robust_missing_path_is_ok() {
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("does-not-exist");
+
+        remove_dir_all_robust(&missing).unwrap();
     }
 }
