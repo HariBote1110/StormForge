@@ -2,12 +2,19 @@
 # Assemble a distributable macOS .app bundle for the StormForge native app.
 #
 # Steps: release build -> .app skeleton -> Info.plist -> .icns from the Electron
-# build icon -> ad-hoc codesign -> zip into rust/dist/.
+# build icon -> code sign (ad-hoc or Developer ID) -> notarise (optional) -> zip into rust/dist/.
+#
+# Environment variables:
+#   SIGN_IDENTITY   - Identity for codesign (default: "-" for ad-hoc).
+#   NOTARY_PROFILE  - Keychain profile for notarytool (empty = skip notarisation).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUST_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_DIR="$(dirname "$RUST_DIR")"
+
+# Source the signing library.
+source "$SCRIPT_DIR/lib-sign-macos.sh"
 
 APP_NAME="StormForge Native"
 BUNDLE_ID="com.haribote1110.stormforge-native"
@@ -72,13 +79,20 @@ else
     echo "==> WARNING: icon source not found at $ICON_SOURCE — bundling without an icon"
 fi
 
-echo "==> Ad-hoc signing"
-codesign --force --deep -s - "$APP_DIR"
+echo "==> Code signing"
+sign_app "$APP_DIR"
 
 ZIP_PATH="$DIST_DIR/$APP_NAME-$VERSION-macos.zip"
 echo "==> Zipping to $ZIP_PATH"
 rm -f "$ZIP_PATH"
 (cd "$DIST_DIR" && ditto -c -k --keepParent "$APP_NAME.app" "$(basename "$ZIP_PATH")")
+
+# If notarisation is requested, perform it now.
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    echo "==> Notarising the app"
+    # notarise_app will re-create the zip with the stapled app.
+    notarise_app "$APP_DIR" "$ZIP_PATH"
+fi
 
 echo "==> Done"
 ls -lh "$ZIP_PATH"
