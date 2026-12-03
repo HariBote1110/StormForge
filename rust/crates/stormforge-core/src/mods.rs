@@ -192,8 +192,38 @@ pub fn purge_mod_files(rom_path: &Path, mods: &[Mod]) -> io::Result<usize> {
 /// no registered mod points at. Sorted by folder name. `__temp_` folders (left by an
 /// interrupted extraction) are skipped, and plain files in `mods_dir` are ignored.
 pub fn mods_for_purge(mods_dir: &Path, registered: &[Mod]) -> io::Result<Vec<Mod>> {
-    let _ = mods_dir;
-    Ok(registered.to_vec())
+    let mut result = registered.to_vec();
+    if !mods_dir.is_dir() {
+        return Ok(result);
+    }
+
+    let registered_folders: Vec<PathBuf> = registered.iter().map(|m| canonical_or_self(&m.path)).collect();
+    let mut unregistered = Vec::new();
+    for dir_entry in fs::read_dir(mods_dir)? {
+        let path = dir_entry?.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if name.starts_with("__temp_") || registered_folders.contains(&canonical_or_self(&path)) {
+            continue;
+        }
+        unregistered.push(Mod {
+            name,
+            path,
+            author: "Unknown".to_string(),
+            version: "Unknown".to_string(),
+            active: false,
+        });
+    }
+    unregistered.sort_by(|a, b| a.name.cmp(&b.name));
+    result.extend(unregistered);
+    Ok(result)
+}
+
+/// `fs::canonicalize` when the path resolves, otherwise the path as given.
+fn canonical_or_self(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// The `MOD_FOLDERS` files of `mod_entry` paired as `(source file, rom-relative path)`.
