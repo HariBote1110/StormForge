@@ -27,6 +27,7 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("COPY", "コピー"),
             ("REPAIR_FULL_REBUILD", "修復（フル再構築）"),
             ("DROP_HERE", ".slp / .zip をここにドロップして MOD を追加"),
+            ("VALIDATE_GAME_FILES", "ゲームファイルの整合性を確認（Steam）"),
         ]
     } else {
         &[
@@ -35,6 +36,7 @@ fn extras(lang: &str) -> HashMap<String, String> {
             ("COPY", "Copy"),
             ("REPAIR_FULL_REBUILD", "Repair (full rebuild)"),
             ("DROP_HERE", "Drop .slp / .zip files here to add mods"),
+            ("VALIDATE_GAME_FILES", "Verify Game Files (Steam)"),
         ]
     };
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()

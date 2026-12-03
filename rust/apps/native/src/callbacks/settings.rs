@@ -2,10 +2,11 @@ use std::path::Path;
 
 use slint::ComponentHandle;
 
+use stormforge_core::backup_info::{default_backup_info_path, write_backup_info, BackupInfo};
 use stormforge_core::manifest::{default_manifest_path, invalidate_manifest};
 use stormforge_core::mods::{backup_rom_checked, default_vanilla_backup_dir, ModError};
 use stormforge_core::rom::get_rom_path;
-use stormforge_core::steam::detect_game_path;
+use stormforge_core::steam::{detect_game_path, installed_build_id};
 use stormforge_core::store::{read_store, write_store};
 
 use crate::i18n::I18n;
@@ -13,6 +14,14 @@ use crate::jobs::{apply_job, rom_context};
 use crate::labels::apply_language;
 use crate::worker::run_worker;
 use crate::MainWindow;
+
+/// Remember the Steam build the vanilla backup was taken from, so a later game update
+/// can be detected. Best-effort: a failure here must never fail the backup itself.
+fn record_backup_info(game_dir: Option<&Path>) {
+    let Some(info_path) = default_backup_info_path() else { return };
+    let info = BackupInfo { build_id: game_dir.and_then(installed_build_id) };
+    let _ = write_backup_info(&info_path, &info);
+}
 
 pub fn register(window: &MainWindow, store_path: &Path) {
     {
@@ -47,6 +56,7 @@ pub fn register(window: &MainWindow, store_path: &Path) {
                         default_vanilla_backup_dir().ok_or("Could not resolve backup directory.")?;
                     match backup_rom_checked(&rom_path, &backup_path, &store.mods) {
                         Ok(()) => {
+                            record_backup_info(Some(detected.as_path()));
                             // The backup changed, so every manifest assumption is stale.
                             let manifest_path =
                                 default_manifest_path().ok_or("Could not resolve manifest path.")?;
@@ -82,12 +92,13 @@ pub fn register(window: &MainWindow, store_path: &Path) {
                     Ok(()) => {}
                     Err(ModError::RomNotVanilla(names)) => {
                         return Err(format!(
-                            "Backup refused: the ROM still contains files from mods: {}. Deactivate all mods and Apply, or verify the game files in Steam, then back up again.",
+                            "Backup refused: the ROM still contains files from mods: {}. Deactivate all mods and Apply, or use \"Verify Game Files (Steam)\", then back up again.",
                             names.join(", ")
                         ));
                     }
                     Err(e) => return Err(e.to_string()),
                 }
+                record_backup_info(store.game_directory.as_deref());
                 // The backup changed, so every manifest assumption is stale.
                 invalidate_manifest(&manifest_path).map_err(|e| e.to_string())?;
                 Ok("Vanilla ROM backup updated.".to_string())

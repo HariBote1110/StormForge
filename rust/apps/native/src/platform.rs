@@ -1,8 +1,19 @@
 // OS-dependent bits: launching the game via the Steam protocol, and native confirm dialogs.
 
+use stormforge_core::steam::STORMWORKS_APP_ID;
+
 /// Open the game via the Steam protocol, like the Electron `launch-game` handler.
 pub fn launch_game() -> Result<(), String> {
-    let url = "steam://run/573090";
+    open_url(&format!("steam://run/{STORMWORKS_APP_ID}"))
+}
+
+/// Ask Steam to verify the installed game files (Properties > Installed Files).
+pub fn validate_game_files() -> Result<(), String> {
+    open_url(&format!("steam://validate/{STORMWORKS_APP_ID}"))
+}
+
+/// Hand a URL to the OS, which routes `steam://` links to the Steam client.
+fn open_url(url: &str) -> Result<(), String> {
     let mut command = if cfg!(target_os = "macos") {
         let mut c = std::process::Command::new("/usr/bin/open");
         c.arg(url);

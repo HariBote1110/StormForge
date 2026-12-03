@@ -27,6 +27,7 @@ pub fn apply_language(window: &MainWindow, tr: &I18n) {
     window.set_l_auto_detect(tr.t("AUTO_DETECT").into());
     window.set_l_update_backup(tr.t("UPDATE_VANILLA_ROM").into());
     window.set_l_repair(tr.t("REPAIR_FULL_REBUILD").into());
+    window.set_l_validate_game_files(tr.t("VALIDATE_GAME_FILES").into());
     window.set_l_launch_game(tr.t("LAUNCH_GAME").into());
     window.set_l_drop_here(tr.t("DROP_HERE").into());
     window.set_l_controls(tr.t("CONTROLS").into());
