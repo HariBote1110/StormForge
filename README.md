@@ -35,19 +35,31 @@ StormForgeは、これまでMODの導入が難しかったプレイヤーのた�
 
 ## インストール
 
-### macOS (Homebrew) — 推奨
+### macOS ネイティブ版（推奨）
+
+[Releases](https://github.com/haribote1110/StormForge/releases) ページから `StormForge Native-<version>-macos.zip` をダウンロードし、展開して Applications フォルダにドラッグ＆ドロップしてください。このバージョンはDeveloper IDで署名・公証されているため、通常のアプリケーションとして安全にインストールできます。
+
+### macOS Homebrew 版
+
+Homebrew でもインストール可能です：
 
 ```bash
 brew tap haribote1110/tap
-brew install --cask stormforge          # Electron版
 brew install --cask stormforge-native   # Rustネイティブ版 (軽量・高速, Apple Silicon)
 ```
 
-### 手動インストール
+### macOS Electron版
+
+```bash
+brew tap haribote1110/tap
+brew install --cask stormforge          # Electron版（署名なし）
+```
+
+Electron版は署名なしアプリのため、初回起動時にGatekeeperにブロックされる場合があります。その場合は **システム設定 > プライバシーとセキュリティ** を開き、「このまま開く」をクリックしてください。
+
+### 手動インストール（全プラットフォーム）
 
 GitHubリポジトリの **[Releases](https://github.com/haribote1110/StormForge/releases)** ページから、お使いのOSに合った最新版をダウンロードしてインストールしてください。
-
-> **macOSでの初回起動について**: StormForgeは署名なしアプリのため、初回起動時にGatekeeperにブロックされる場合があります。その場合は **システム設定 > プライバシーとセキュリティ** を開き、「このまま開く」をクリックしてください。
 
 > **Windows（Rustネイティブ版）でのインストールについて**: Rustネイティブ版のWindowsインストーラ（`StormForge-Native-<version>-windows-setup.exe`）も現時点では未署名です。実行するとSmartScreenに「WindowsによってPCが保護されました」と表示される場合がありますが、その場合は **「詳細情報」** をクリックし、続けて表示される **「実行」** ボタンを押してください。インストーラは管理者権限を要求せず、ユーザーごとのフォルダにインストールされます。zip形式のポータブル版も同梱していますので、インストール不要で使いたい場合はそちらをご利用ください。
 
