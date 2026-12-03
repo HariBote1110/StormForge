@@ -162,6 +162,16 @@ pub fn backup_rom_checked(rom_path: &Path, backup_path: &Path, mods: &[Mod]) -> 
     backup_rom(rom_path, backup_path)
 }
 
+/// Delete the rom files that the registered `mods` install (active or not): for every
+/// `MOD_FOLDERS` file of each mod, the rom file at the mapped path is removed when it
+/// exists as a file. Directories, unrelated rom files and missing files are left alone.
+/// Returns how many files were deleted. Steam's verify restores modified files but never
+/// deletes extra ones, so this runs before a verification.
+pub fn purge_mod_files(rom_path: &Path, mods: &[Mod]) -> io::Result<usize> {
+    let _ = (rom_path, mods);
+    unimplemented!("purge_mod_files: red phase stub")
+}
+
 /// Restore the rom from the vanilla backup, then install every active mod, returning a
 /// map of mod name -> installed file paths (for `store.installedFiles`). Mirrors
 /// `rebuildRomFromActiveMods()`'s full-restore path.
@@ -414,6 +424,88 @@ mod tests {
         }
         assert!(backup_path.join("data").join("old.xml").exists());
         assert!(!backup_path.join("data").join("added.xml").exists());
+    }
+
+    #[test]
+    fn purge_deletes_only_mapped_mod_files_and_counts_them() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rom = tmp.path().join("rom");
+
+        // Capitalised folder with a nested path, and a lowercase folder on the mod side.
+        let mod_dir = tmp.path().join("mods").join("Mod");
+        write_file(&mod_dir.join("Meshes").join("sub").join("m.mesh"), "m");
+        write_file(&mod_dir.join("meshes").join("n.mesh"), "n");
+        write_file(&mod_dir.join("Data").join("d.xml"), "d");
+        // Not under MOD_FOLDERS: must never be touched.
+        write_file(&mod_dir.join("Unrelated").join("u.bin"), "u");
+
+        write_file(&rom.join("meshes").join("sub").join("m.mesh"), "m");
+        write_file(&rom.join("meshes").join("n.mesh"), "n");
+        write_file(&rom.join("data").join("d.xml"), "d");
+        // Vanilla file the mod does not ship, and a non-mapped rom file.
+        write_file(&rom.join("data").join("vanilla.xml"), "v");
+        write_file(&rom.join("unrelated").join("u.bin"), "u");
+
+        let mod_entry = Mod {
+            name: "Mod".to_string(),
+            path: mod_dir,
+            author: "A".into(),
+            version: "1".into(),
+            active: false,
+        };
+
+        let removed = purge_mod_files(&rom, std::slice::from_ref(&mod_entry)).unwrap();
+        assert_eq!(removed, 3);
+        assert!(!rom.join("meshes").join("sub").join("m.mesh").exists());
+        assert!(!rom.join("meshes").join("n.mesh").exists());
+        assert!(!rom.join("data").join("d.xml").exists());
+        assert!(rom.join("data").join("vanilla.xml").exists());
+        assert!(rom.join("unrelated").join("u.bin").exists());
+        // Directories are left in place.
+        assert!(rom.join("meshes").join("sub").is_dir());
+    }
+
+    #[test]
+    fn purge_leaves_directories_and_missing_files_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rom = tmp.path().join("rom");
+        // The rom has a directory where the mod ships a file, and no file for the other.
+        fs::create_dir_all(rom.join("data").join("b.xml")).unwrap();
+
+        let mod_dir = tmp.path().join("mods").join("Mod");
+        write_file(&mod_dir.join("Data").join("b.xml"), "b");
+        write_file(&mod_dir.join("Data").join("missing.xml"), "m");
+
+        let mod_entry = Mod {
+            name: "Mod".to_string(),
+            path: mod_dir,
+            author: "A".into(),
+            version: "1".into(),
+            active: true,
+        };
+
+        let removed = purge_mod_files(&rom, std::slice::from_ref(&mod_entry)).unwrap();
+        assert_eq!(removed, 0);
+        assert!(rom.join("data").join("b.xml").is_dir());
+    }
+
+    #[test]
+    fn purge_counts_a_shared_file_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rom = tmp.path().join("rom");
+        write_file(&rom.join("data").join("shared.xml"), "s");
+
+        let mod_a_dir = tmp.path().join("mods").join("A");
+        write_file(&mod_a_dir.join("Data").join("shared.xml"), "a");
+        let mod_b_dir = tmp.path().join("mods").join("B");
+        write_file(&mod_b_dir.join("Data").join("shared.xml"), "b");
+
+        let mods = [
+            Mod { name: "A".into(), path: mod_a_dir, author: "A".into(), version: "1".into(), active: true },
+            Mod { name: "B".into(), path: mod_b_dir, author: "A".into(), version: "1".into(), active: false },
+        ];
+        assert_eq!(purge_mod_files(&rom, &mods).unwrap(), 1);
+        assert!(!rom.join("data").join("shared.xml").exists());
     }
 
     #[test]

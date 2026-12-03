@@ -15,4 +15,5 @@ pub mod playlists;
 pub mod rom;
 pub mod share;
 pub mod steam;
+pub mod steam_log;
 pub mod store;
