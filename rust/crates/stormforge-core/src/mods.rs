@@ -187,6 +187,15 @@ pub fn purge_mod_files(rom_path: &Path, mods: &[Mod]) -> io::Result<usize> {
     Ok(removed)
 }
 
+/// The mods whose files should be purged: every `registered` mod (unchanged, in order),
+/// followed by an inactive synthetic entry for each immediate subfolder of `mods_dir` that
+/// no registered mod points at. Sorted by folder name. `__temp_` folders (left by an
+/// interrupted extraction) are skipped, and plain files in `mods_dir` are ignored.
+pub fn mods_for_purge(mods_dir: &Path, registered: &[Mod]) -> io::Result<Vec<Mod>> {
+    let _ = mods_dir;
+    Ok(registered.to_vec())
+}
+
 /// The `MOD_FOLDERS` files of `mod_entry` paired as `(source file, rom-relative path)`.
 /// The rom path keeps the lowercased top-level folder and the inner path unchanged, the
 /// same mapping `apply::build_desired_state` uses. Empty when the mod directory is
@@ -549,6 +558,114 @@ mod tests {
         ];
         assert_eq!(purge_mod_files(&rom, &mods).unwrap(), 1);
         assert!(!rom.join("data").join("shared.xml").exists());
+    }
+
+    fn registered_mod(name: &str, path: PathBuf) -> Mod {
+        Mod { name: name.into(), path, author: "A".into(), version: "1".into(), active: true }
+    }
+
+    #[test]
+    fn mods_for_purge_does_not_duplicate_a_registered_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("mods");
+        write_file(&mods_dir.join("A").join("Data").join("a.xml"), "a");
+        let registered = [registered_mod("A", mods_dir.join("A"))];
+
+        let result = mods_for_purge(&mods_dir, &registered).unwrap();
+        assert_eq!(result, registered.to_vec());
+    }
+
+    #[test]
+    fn mods_for_purge_adds_unregistered_folder_as_inactive_synthetic_mod() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("mods");
+        write_file(&mods_dir.join("Loose").join("Data").join("l.xml"), "l");
+
+        let result = mods_for_purge(&mods_dir, &[]).unwrap();
+        assert_eq!(
+            result,
+            vec![Mod {
+                name: "Loose".into(),
+                path: mods_dir.join("Loose"),
+                author: "Unknown".into(),
+                version: "Unknown".into(),
+                active: false,
+            }]
+        );
+    }
+
+    #[test]
+    fn mods_for_purge_skips_temp_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("mods");
+        write_file(&mods_dir.join("__temp_Half").join("Data").join("h.xml"), "h");
+
+        assert!(mods_for_purge(&mods_dir, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn mods_for_purge_ignores_plain_files_in_mods_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("mods");
+        write_file(&mods_dir.join("readme.txt"), "text");
+
+        assert!(mods_for_purge(&mods_dir, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn mods_for_purge_returns_registered_only_when_mods_dir_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("no_such_mods");
+        let registered = [registered_mod("Elsewhere", tmp.path().join("Elsewhere"))];
+
+        let result = mods_for_purge(&mods_dir, &registered).unwrap();
+        assert_eq!(result, registered.to_vec());
+    }
+
+    #[test]
+    fn mods_for_purge_keeps_registered_mod_located_outside_mods_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("mods");
+        fs::create_dir_all(&mods_dir).unwrap();
+        let outside = tmp.path().join("outside").join("Far");
+        write_file(&outside.join("Data").join("f.xml"), "f");
+        let registered = [registered_mod("Far", outside)];
+
+        let result = mods_for_purge(&mods_dir, &registered).unwrap();
+        assert_eq!(result, registered.to_vec());
+    }
+
+    #[test]
+    fn mods_for_purge_lists_registered_first_then_unregistered_sorted_by_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods_dir = tmp.path().join("mods");
+        write_file(&mods_dir.join("Zeta").join("Data").join("z.xml"), "z");
+        write_file(&mods_dir.join("Charlie").join("Data").join("c.xml"), "c");
+        write_file(&mods_dir.join("Alpha").join("Data").join("a.xml"), "a");
+        let registered = [registered_mod("Zeta", mods_dir.join("Zeta"))];
+
+        let names: Vec<String> = mods_for_purge(&mods_dir, &registered)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(names, vec!["Zeta", "Alpha", "Charlie"]);
+    }
+
+    #[test]
+    fn purge_with_mods_for_purge_removes_unregistered_mod_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rom = tmp.path().join("rom");
+        write_file(&rom.join("data").join("u.xml"), "u");
+        write_file(&rom.join("data").join("vanilla.xml"), "v");
+
+        let mods_dir = tmp.path().join("mods");
+        write_file(&mods_dir.join("Unreg").join("Data").join("u.xml"), "u");
+
+        let purge_set = mods_for_purge(&mods_dir, &[]).unwrap();
+        assert_eq!(purge_mod_files(&rom, &purge_set).unwrap(), 1);
+        assert!(!rom.join("data").join("u.xml").exists());
+        assert!(rom.join("data").join("vanilla.xml").exists());
     }
 
     #[test]
