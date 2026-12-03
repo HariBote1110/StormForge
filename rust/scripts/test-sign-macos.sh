@@ -233,5 +233,62 @@ rm -rf "$CLEAN_TEST_TMPDIR"
 unset TMPDIR
 echo "PASS"
 
+echo "=== Test 7: NOTARY_KEYCHAIN set -> notarytool submit passes --keychain <path>"
+> "$CALL_LOG"
+export SIGN_IDENTITY="Developer ID Application: YUKI SHIBAHARA (HMMQ7Z6976)"
+export NOTARY_PROFILE="stormforge-ci-notary"
+export NOTARY_STATUS_OVERRIDE="Accepted"
+export NOTARY_KEYCHAIN="$TEST_TMPDIR/stormforge-ci.keychain-db"
+
+TEST_APP_DIR_KC="$TEST_TMPDIR/TestApp-keychain.app"
+mkdir -p "$TEST_APP_DIR_KC/Contents/MacOS"
+touch "$TEST_APP_DIR_KC/Contents/MacOS/test-binary"
+
+if ! notarise_app "$TEST_APP_DIR_KC" "$TEST_TMPDIR/TestApp-keychain.zip" 2>/dev/null; then
+    echo "FAIL: notarise_app should succeed with Accepted status"
+    exit 1
+fi
+calls="$(cat "$CALL_LOG")"
+if ! echo "$calls" | grep -Fq -- "--keychain $NOTARY_KEYCHAIN"; then
+    echo "FAIL: submit should pass --keychain <path>, got: $calls"
+    exit 1
+fi
+echo "PASS"
+
+echo "=== Test 8: NOTARY_KEYCHAIN set and Invalid -> log hint includes --keychain <path>"
+> "$CALL_LOG"
+export NOTARY_STATUS_OVERRIDE="Invalid"
+TEST_APP_DIR_KC_HINT="$TEST_TMPDIR/TestApp-keychain-hint.app"
+mkdir -p "$TEST_APP_DIR_KC_HINT/Contents/MacOS"
+touch "$TEST_APP_DIR_KC_HINT/Contents/MacOS/test-binary"
+STDERR_FILE_KC="$TEST_TMPDIR/test8-stderr.txt"
+if notarise_app "$TEST_APP_DIR_KC_HINT" "$TEST_TMPDIR/TestApp-keychain-hint.zip" 2>"$STDERR_FILE_KC"; then
+    echo "FAIL: notarise_app should exit non-zero when status is Invalid"
+    exit 1
+fi
+if ! grep -Fq -- "xcrun notarytool log 00000000-0000-0000-0000-000000000000 --keychain-profile stormforge-ci-notary --keychain $NOTARY_KEYCHAIN" "$STDERR_FILE_KC"; then
+    echo "FAIL: log hint should include --keychain <path>, got: $(cat "$STDERR_FILE_KC")"
+    exit 1
+fi
+echo "PASS"
+
+echo "=== Test 9: NOTARY_KEYCHAIN unset -> submit has no --keychain argument"
+> "$CALL_LOG"
+unset NOTARY_KEYCHAIN
+export NOTARY_STATUS_OVERRIDE="Accepted"
+TEST_APP_DIR_NOKC="$TEST_TMPDIR/TestApp-nokc.app"
+mkdir -p "$TEST_APP_DIR_NOKC/Contents/MacOS"
+touch "$TEST_APP_DIR_NOKC/Contents/MacOS/test-binary"
+if ! notarise_app "$TEST_APP_DIR_NOKC" "$TEST_TMPDIR/TestApp-nokc.zip" 2>/dev/null; then
+    echo "FAIL: notarise_app should succeed with Accepted status"
+    exit 1
+fi
+calls="$(cat "$CALL_LOG")"
+if echo "$calls" | grep -Eq -- ' --keychain( |$)'; then
+    echo "FAIL: submit should not pass --keychain when NOTARY_KEYCHAIN is unset, got: $calls"
+    exit 1
+fi
+echo "PASS"
+
 echo ""
 echo "All tests passed!"
