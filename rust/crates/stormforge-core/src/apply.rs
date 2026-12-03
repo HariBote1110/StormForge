@@ -20,7 +20,7 @@ use std::time::UNIX_EPOCH;
 
 use rayon::prelude::*;
 
-use crate::fsops::{clone_dir_recursive, clone_or_copy_file};
+use crate::fsops::{clone_dir_recursive, clone_or_copy_file, remove_dir_all_robust};
 use crate::manifest::{read_manifest, write_manifest_atomic, FileIdentity, Manifest};
 use crate::mods::{ModError, MOD_FOLDERS};
 use crate::store::Mod;
@@ -288,7 +288,7 @@ fn stats_from_ops(ops: &[Op], desired: &DesiredState) -> ApplyStats {
 /// desired mod file in parallel. Used as the safety net and for first-time applies.
 fn full_rebuild(rom_path: &Path, vanilla_backup: &Path, desired: &DesiredState) -> Result<ApplyStats, ModError> {
     if rom_path.exists() {
-        fs::remove_dir_all(rom_path)?;
+        remove_dir_all_robust(rom_path)?;
     }
     fs::create_dir_all(rom_path)?;
     clone_dir_recursive(vanilla_backup, rom_path)?;

@@ -44,7 +44,7 @@ pub fn default_vanilla_backup_dir() -> Option<PathBuf> {
 
 // All directory copies go through `fsops::clone_dir_recursive`, which prefers
 // filesystem clones (clonefile on APFS) over byte copies.
-use crate::fsops::clone_dir_recursive as copy_dir_recursive;
+use crate::fsops::{clone_dir_recursive as copy_dir_recursive, remove_dir_all_robust};
 
 /// Extract a `.slp`/`.zip` mod package into `mods_dir/<mod_name>`, reading its
 /// `Metadata.xml` for author/version. Mirrors the `add-mod` IPC handler.
@@ -145,7 +145,7 @@ pub fn install_mod(mod_entry: &Mod, rom_path: &Path) -> Result<Vec<PathBuf>, Mod
 /// Mirrors `backupRom()`: clears the backup dir first, then copies the rom into it.
 pub fn backup_rom(rom_path: &Path, backup_path: &Path) -> Result<(), ModError> {
     if backup_path.exists() {
-        fs::remove_dir_all(backup_path)?;
+        remove_dir_all_robust(backup_path)?;
     }
     fs::create_dir_all(backup_path)?;
     copy_dir_recursive(rom_path, backup_path)?;
@@ -273,7 +273,7 @@ pub fn rebuild_rom_from_active_mods(
     }
 
     if rom_path.exists() {
-        fs::remove_dir_all(rom_path)?;
+        remove_dir_all_robust(rom_path)?;
     }
     fs::create_dir_all(rom_path)?;
     copy_dir_recursive(vanilla_backup_path, rom_path)?;
