@@ -57,8 +57,12 @@ pub fn stale_backup_message(recorded: Option<&str>, installed: Option<&str>) -> 
 /// The recorded and installed build IDs, when both are known and differ.
 /// `None` when they match or when either side is unknown.
 pub fn stale_build_ids(recorded: Option<&str>, installed: Option<&str>) -> Option<(String, String)> {
-    let _ = (recorded, installed);
-    None
+    match (recorded, installed) {
+        (Some(recorded), Some(installed)) if recorded != installed => {
+            Some((recorded.to_string(), installed.to_string()))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

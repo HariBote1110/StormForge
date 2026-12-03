@@ -73,10 +73,32 @@ impl I18n {
             .unwrap_or_else(|| key.to_string())
     }
 
-    /// Look up `key` and substitute `{0}`, `{1}`, ... with `args`.
+    /// Look up `key` and substitute `{0}`, `{1}`, ... with `args`. A placeholder without a
+    /// matching argument is left as it is.
     pub fn f(&self, key: &str, args: &[&str]) -> String {
-        let _ = (key, args);
-        String::new()
+        let template = self.t(key);
+        let mut out = String::with_capacity(template.len());
+        let mut rest = template.as_str();
+        while let Some(open) = rest.find('{') {
+            out.push_str(&rest[..open]);
+            let after = &rest[open + 1..];
+            let parsed = after.find('}').and_then(|close| {
+                let index: usize = after[..close].parse().ok()?;
+                args.get(index).map(|arg| (close, *arg))
+            });
+            match parsed {
+                Some((close, arg)) => {
+                    out.push_str(arg);
+                    rest = &after[close + 1..];
+                }
+                None => {
+                    out.push('{');
+                    rest = after;
+                }
+            }
+        }
+        out.push_str(rest);
+        out
     }
 }
 
