@@ -5,7 +5,7 @@
 //! the pure, testable part — extracting library paths that contain a given Steam AppID
 //! from a `libraryfolders.vdf` file — separate from the path-probing glue.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Stormworks' Steam AppID.
 pub const STORMWORKS_APP_ID: &str = "573090";
@@ -98,25 +98,29 @@ pub fn detect_game_path() -> Option<PathBuf> {
 /// The `"buildid"` value of an app manifest (`appmanifest_<id>.acf`), digits only.
 /// Returns `None` when the key is absent or its value is not a non-empty digit string.
 pub fn parse_build_id(acf_contents: &str) -> Option<String> {
-    // Stub for the red phase.
-    let _ = acf_contents;
-    None
+    const KEY: &str = "\"buildid\"";
+    let key_pos = acf_contents.find(KEY)?;
+    let rest = acf_contents[key_pos + KEY.len()..].trim_start();
+    let inner = rest.strip_prefix('"')?;
+    let value = &inner[..inner.find('"')?];
+    (!value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())).then(|| value.to_string())
 }
 
 /// Path of Steam's app manifest for Stormworks, derived from the game directory: the
 /// first ancestor named `steamapps` (case-insensitive) owns `appmanifest_<id>.acf`.
-pub fn app_manifest_path(game_dir: &std::path::Path) -> Option<PathBuf> {
-    // Stub for the red phase.
-    let _ = game_dir;
-    None
+pub fn app_manifest_path(game_dir: &Path) -> Option<PathBuf> {
+    game_dir
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("steamapps")))
+        .map(|steamapps| steamapps.join(format!("appmanifest_{STORMWORKS_APP_ID}.acf")))
 }
 
 /// The installed Stormworks build ID, read from the game's Steam app manifest.
 /// `None` on any failure (no `steamapps` ancestor, unreadable file, no build ID).
-pub fn installed_build_id(game_dir: &std::path::Path) -> Option<String> {
-    // Stub for the red phase.
-    let _ = game_dir;
-    None
+pub fn installed_build_id(game_dir: &Path) -> Option<String> {
+    let manifest = app_manifest_path(game_dir)?;
+    let contents = std::fs::read_to_string(manifest).ok()?;
+    parse_build_id(&contents)
 }
 
 #[cfg(test)]

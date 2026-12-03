@@ -19,32 +19,39 @@ pub struct BackupInfo {
 
 /// `<data_dir>/StormForge/vanilla_backup_info.json`, a sibling of the backup directory.
 pub fn default_backup_info_path() -> Option<PathBuf> {
-    // Stub for the red phase.
-    None
+    Some(dirs::data_dir()?.join("StormForge").join("vanilla_backup_info.json"))
 }
 
 /// Read the info file. `None` when it is missing or unparsable (e.g. backups made before
 /// the info file existed).
 pub fn read_backup_info(path: &Path) -> Option<BackupInfo> {
-    // Stub for the red phase.
-    let _ = path;
-    None
+    let contents = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&contents).ok()
 }
 
 /// Write the info file atomically: a temporary sibling file is written first and then
 /// renamed over `path`.
 pub fn write_backup_info(path: &Path, info: &BackupInfo) -> io::Result<()> {
-    // Stub for the red phase.
-    let _ = (path, info);
-    Ok(())
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_string_pretty(info).map_err(io::Error::other)?;
+    let mut tmp_name = path.as_os_str().to_owned();
+    tmp_name.push(".tmp");
+    let tmp_path = PathBuf::from(tmp_name);
+    std::fs::write(&tmp_path, json)?;
+    std::fs::rename(&tmp_path, path)
 }
 
 /// A warning when the recorded and installed build IDs are both known and differ.
 /// `None` when they match or when either side is unknown.
 pub fn stale_backup_message(recorded: Option<&str>, installed: Option<&str>) -> Option<String> {
-    // Stub for the red phase.
-    let _ = (recorded, installed);
-    None
+    match (recorded, installed) {
+        (Some(recorded), Some(installed)) if recorded != installed => Some(format!(
+            "Stormworks was updated since the vanilla backup was taken (build {recorded} -> {installed}). Use \"Verify Game Files (Steam)\", then \"Update Vanilla ROM Backup\", and Apply again."
+        )),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
