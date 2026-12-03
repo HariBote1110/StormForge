@@ -90,8 +90,6 @@ jobs:
   build-macos:
     needs: test
     runs-on: macos-14
-    env:
-      SIGNING_WORK_DIR: ${{ runner.temp }}/stormforge-signing
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -119,7 +117,7 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           # Releases must not silently ship ad-hoc builds; manual runs may.
           REQUIRE_SIGNING: ${{ github.event_name == 'release' }}
-        run: bash rust/scripts/ci-signing-macos.sh setup "$SIGNING_WORK_DIR"
+        run: bash rust/scripts/ci-signing-macos.sh setup "$RUNNER_TEMP/stormforge-signing"
 
       - name: Build .app bundle and zip
         run: bash rust/scripts/bundle-macos.sh
@@ -146,4 +144,4 @@ jobs:
 
       - name: Clean up signing keychain
         if: always()
-        run: bash rust/scripts/ci-signing-macos.sh cleanup "$SIGNING_WORK_DIR"
+        run: bash rust/scripts/ci-signing-macos.sh cleanup "$RUNNER_TEMP/stormforge-signing"
