@@ -7,6 +7,7 @@
 # Environment variables:
 #   SIGN_IDENTITY   - Identity for codesign (default: "-" for ad-hoc).
 #   NOTARY_PROFILE  - Keychain profile for notarytool (empty = skip notarisation).
+#   NOTARY_KEYCHAIN - Optional keychain path holding NOTARY_PROFILE (set by CI signing setup).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
