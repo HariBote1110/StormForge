@@ -11,3 +11,9 @@ members = [
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Development builds: optimise dependencies (Slint's software renderer in particular)
+# while keeping our own crates unoptimised for fast rebuilds and debugging. Without
+# this, every hover redraw at Retina resolution is noticeably sluggish under `cargo run`.
+[profile.dev.package."*"]
+opt-level = 3
